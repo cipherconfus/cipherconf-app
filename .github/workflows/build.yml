@@ -8,8 +8,25 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew assembleDebug --stacktrace
+      - name: Decode persistent signing keystore
+        env:
+          SIGNING_KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_B64 }}
+        run: |
+          echo "$SIGNING_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/cipherconf.p12"
+          chmod 600 "$RUNNER_TEMP/cipherconf.p12"
+      - name: Build signed APK
+        env:
+          SIGNING_KEYSTORE_PATH: ${{ runner.temp }}/cipherconf.p12
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: ./gradlew assembleRelease --stacktrace
+      - name: Verify signing certificate
+        run: |
+          APK=app/build/outputs/apk/release/app-release.apk
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$APKSIGNER" verify --print-certs "$APK"
       - uses: actions/upload-artifact@v4
         with:
-          name: cipherconf-1.0.0-test
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: cipherconf-1.0.3-test
+          path: app/build/outputs/apk/release/app-release.apk
