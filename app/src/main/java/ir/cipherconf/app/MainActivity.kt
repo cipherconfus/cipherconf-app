@@ -25,7 +25,9 @@ data class ResolverResult(val entry:String,val latency:Long?,val error:String?)
 
 class MainActivity: AppCompatActivity(){
  private val prefs by lazy{getSharedPreferences("cipherconf",MODE_PRIVATE)}
- private val defaults=listOf("1.1.1.1","8.8.8.8","9.9.9.9","94.140.14.14","208.67.222.222","8.8.4.4")
+ private val defaults=listOf("https://1.1.1.1/dns-query","https://8.8.8.8/resolve","1.1.1.1","8.8.8.8","9.9.9.9","94.140.14.14","208.67.222.222","8.8.4.4")
+ private val feedUrl="https://cipherconf-feed.cipherconf.workers.dev/feed"
+ private val workerHost="cipherconf-feed.cipherconf.workers.dev"
  private var resolvers=mutableListOf<String>()
  private var results=mapOf<String,ResolverResult>()
  private var selected:String?=null
@@ -43,6 +45,7 @@ class MainActivity: AppCompatActivity(){
  override fun onCreate(b:Bundle?){super.onCreate(b)
   window.decorView.layoutDirection=View.LAYOUT_DIRECTION_RTL
   resolvers=(prefs.getStringSet("resolvers",null)?.toList()?:defaults).toMutableList()
+  if(prefs.getInt("cfgVer",1)<2){defaults.forEach{if(!resolvers.contains(it))resolvers.add(0,it)};prefs.edit().putInt("cfgVer",2).putStringSet("resolvers",resolvers.toSet()).apply()}
   selected=prefs.getString("selected",null)
   loadCache()
   buildUi()
@@ -52,7 +55,7 @@ class MainActivity: AppCompatActivity(){
  private fun bg(c:Int,r:Int=18,stroke:Int?=null)=GradientDrawable().apply{cornerRadius=dp(r).toFloat();setColor(c);if(stroke!=null)setStroke(dp(1),stroke)}
  private fun gradBg(c1:Int,c2:Int,r:Int=18)=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(c1,c2)).apply{cornerRadius=dp(r).toFloat()}
  private fun tv(t:String,size:Float=15f,color:Int=Color.WHITE,bold:Boolean=false):TextView=TextView(this).apply{text=t;textSize=size;setTextColor(color);if(bold)setTypeface(typeface,Typeface.BOLD);setLineSpacing(0f,1.25f)}
- private fun btn(t:String,primary:Boolean=false,click:()->Unit):Button=Button(this).apply{text=t;textSize=14f;isAllCaps=false;setTextColor(Color.WHITE);background=if(primary)gradBg(Color.parseColor("#0EA5E9"),Color.parseColor("#2563EB"),14)else bg(Color.parseColor("#12264D"),14,Color.parseColor("#24508F"));setPadding(dp(14),dp(8),dp(14),dp(8));setOnClickListener{click()}}
+ private fun btn(t:String,primary:Boolean=false,click:()->Unit):Button=Button(this).apply{text=t;textSize=14f;isAllCaps=false;setTextColor(Color.WHITE);background=if(primary)gradBg(Color.parseColor("#0EA5E9"),Color.parseColor("#2563EB"),14)else bg(Color.parseColor("#12264D"),14,Color.parseColor("#24508F"));setPadding(dp(10),dp(6),dp(10),dp(6));minHeight=dp(40);maxLines=1;setOnClickListener{click()}}
  private fun card():LinearLayout=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=bg(Color.parseColor("#0A1B3D"),20,Color.parseColor("#1D3E73"));setPadding(dp(16),dp(14),dp(16),dp(14));layoutParams=LinearLayout.LayoutParams(-1,-2).apply{setMargins(0,0,0,dp(12))}}
  private fun row():LinearLayout=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
  private fun spacer(h:Int)=View(this).apply{layoutParams=LinearLayout.LayoutParams(-1,dp(h))}
@@ -61,10 +64,12 @@ class MainActivity: AppCompatActivity(){
   val root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setBackgroundColor(Color.parseColor("#050B1E"));setPadding(dp(14),dp(14),dp(14),dp(8))}
   val head=row()
   val titleBox=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;layoutParams=LinearLayout.LayoutParams(0,-2,1f)}
-  titleBox.addView(tv("CipherConf",24f,Color.WHITE,true))
-  titleBox.addView(tv("کانال تلگرام | کانفیگ و DNS",13f,Color.parseColor("#93C5FD")))
+  titleBox.addView(tv("CipherConf",22f,Color.WHITE,true))
+  titleBox.addView(tv("کانال تلگرام | کانفیگ و DNS",12f,Color.parseColor("#93C5FD")))
   head.addView(titleBox)
-  head.addView(btn("↻"){startFlow()})
+  fun iconBtn(t:String,click:()->Unit)=btn(t){click()}.apply{layoutParams=LinearLayout.LayoutParams(dp(44),dp(44)).apply{setMargins(dp(6),0,0,0)};background=bg(Color.parseColor("#12264D"),22,Color.parseColor("#24508F"));setPadding(0,0,0,0);textSize=17f}
+  head.addView(iconBtn("⌕"){tab="posts";render()})
+  head.addView(iconBtn("↻"){startFlow()})
   root.addView(head);root.addView(spacer(10))
   val statusCard=card()
   statusText=tv("در حال تست DNS…",16f,Color.WHITE,true)
@@ -81,8 +86,8 @@ class MainActivity: AppCompatActivity(){
  }
  private fun renderNav(){
   navRow.removeAllViews()
-  listOf("posts" to "پست‌ها","dns" to "سرورها DNS","downloads" to "دانلودها","settings" to "تنظیمات").forEach{(k,label)->
-   val b=btn(label,tab==k){tab=k;render()};b.layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(3),0,dp(3),0)};navRow.addView(b)
+  listOf("posts" to "پست‌ها","dns" to "DNS","downloads" to "دانلودها","settings" to "تنظیمات").forEach{(k,label)->
+   val b=btn(label,tab==k){tab=k;render()};b.textSize=13f;b.maxLines=1;b.layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(3),0,dp(3),0)};navRow.addView(b)
   }
  }
  private fun render(){renderNav();content.removeAllViews();when(tab){"posts"->renderPosts();"dns"->renderDns();"downloads"->renderDownloads();else->renderSettings()}}
@@ -107,6 +112,22 @@ class MainActivity: AppCompatActivity(){
   repeat(an){if(off>=len)return@repeat;off=skipName(off);if(off+10>len)return@repeat;val type=u16(off);val rdlen=u16(off+8);off+=10;if(type==1&&rdlen==4&&off+4<=len)res.add(InetAddress.getByAddress(data.copyOfRange(off,off+4)));off+=rdlen}
   return res
  }
+ private fun isBadIp(a:InetAddress):Boolean{
+  val b=a.address;if(b.size!=4)return true
+  val x=b.map{it.toInt() and 255}
+  if(x[0]==10||x[0]==127||x[0]==0)return true
+  if(x[0]==172&&x[1] in 16..31)return true
+  if(x[0]==192&&x[1]==168)return true
+  if(x[0]==169&&x[1]==254)return true
+  if(x[0]==100&&x[1] in 64..127)return true
+  if(x[0]>=224)return true
+  if(x[0]==198&&(x[1]==18||x[1]==19))return true
+  if(x[0]==192&&x[1]==0)return true
+  if(x[0]==198&&x[1]==51)return true
+  if(x[0]==203&&x[1]==0)return true
+  return false
+ }
+ private fun clean(ips:List<InetAddress>)=ips.filter{!isBadIp(it)}
  private fun resolveVia(entry:String,host:String):List<InetAddress>{
   if(entry.startsWith("https://")){
    val sep=if(entry.contains("?"))"&"else"?"
@@ -116,27 +137,31 @@ class MainActivity: AppCompatActivity(){
     if(!r.isSuccessful)throw IOException("DoH ${r.code}")
     val j=JSONObject(r.body?.string()?:"{}");val arr=j.optJSONArray("Answer")?:JSONArray();val out=mutableListOf<InetAddress>()
     for(i in 0 until arr.length()){val a=arr.getJSONObject(i);if(a.optInt("type")==1){val ip=a.optString("data");if(isIp(ip))out.add(InetAddress.getByName(ip))}}
-    return out
+    return clean(out)
    }
   }
   val hostPart=entry.substringBefore(":");val port=entry.substringAfter(":", "53").toIntOrNull()?:53
   val server=if(isIp(hostPart))InetAddress.getByName(hostPart)else InetAddress.getByName(hostPart)
   val id=Random().nextInt(65536);val packet=dnsQueryPacket(host,id)
-  DatagramSocket().use{sock->sock.soTimeout=3500;sock.send(DatagramPacket(packet,packet.size,server,port));val buf=ByteArray(2048);val resp=DatagramPacket(buf,buf.size);sock.receive(resp);return parseDnsAnswers(buf,resp.length)}
+  DatagramSocket().use{sock->sock.soTimeout=3500;sock.send(DatagramPacket(packet,packet.size,server,port));val buf=ByteArray(2048);val resp=DatagramPacket(buf,buf.size);sock.receive(resp);return clean(parseDnsAnswers(buf,resp.length))}
  }
  private fun testResolver(entry:String):ResolverResult{
   val t0=System.nanoTime()
-  return try{val r=resolveVia(entry,"t.me");val ms=(System.nanoTime()-t0)/1_000_000;if(r.isEmpty())ResolverResult(entry,null,"پاسخی نیامد")else ResolverResult(entry,ms,null)}
+  return try{val r=resolveVia(entry,workerHost);val ms=(System.nanoTime()-t0)/1_000_000;if(r.isEmpty())ResolverResult(entry,null,"پاسخ معتبر نیامد (احتمال فیلترینگ DNS)")else ResolverResult(entry,ms,null)}
   catch(e:Exception){ResolverResult(entry,null,e.message?:"خطا")}
  }
- private fun client():OkHttpClient{
-  val sel=selected
+ private fun client(entry:String?=selected):OkHttpClient{
   val dns=object:Dns{override fun lookup(hostname:String):List<InetAddress>{
    if(isIp(hostname))return listOf(InetAddress.getByName(hostname))
-   if(sel!=null){try{val r=resolveVia(sel,hostname);if(r.isNotEmpty())return r}catch(e:Exception){}}
-   fallbackUsed=true;return Dns.SYSTEM.lookup(hostname)
+   if(entry!=null){val r=resolveVia(entry,hostname);if(r.isNotEmpty())return r;throw UnknownHostException("DNS معتبر برای $hostname از $entry نیامد")}
+   val sys=clean(Dns.SYSTEM.lookup(hostname));if(sys.isEmpty())throw UnknownHostException("DNS سیستم پاسخ فیلترشده داد");return sys
   }}
-  return OkHttpClient.Builder().dns(dns).connectTimeout(12,TimeUnit.SECONDS).readTimeout(20,TimeUnit.SECONDS).followRedirects(true).build()
+  return OkHttpClient.Builder().dns(dns).connectTimeout(10,TimeUnit.SECONDS).readTimeout(20,TimeUnit.SECONDS).followRedirects(true).build()
+ }
+ private fun proxied(url:String):String{
+  val h=try{URI(url).host?:""}catch(e:Exception){""}
+  return if(h.endsWith(".telesco.pe")||h.endsWith(".telegram-cdn.org"))
+   "https://$workerHost/media?u="+URLEncoder.encode(url,"UTF-8") else url
  }
  private fun startFlow(){
   statusText.text="در حال تست DNSها…"
@@ -151,7 +176,7 @@ class MainActivity: AppCompatActivity(){
    else selectedLatency=results[selected]?.latency
    prefs.edit().putString("selected",selected).apply()
    main.post{
-    statusText.text=if(selected!=null)"اتصال DNS متصل است\nسرور: $selected   •   تأخیر: ${selectedLatency?:-1}ms" else "هیچ DNS پاسخ نداد؛ با DNS سیستم تلاش می‌شود"
+    statusText.text=if(selected!=null)"DNS تست شد؛ در حال لود پست‌ها…\nسرور: $selected   •   تأخیر: ${selectedLatency?:-1}ms" else "هیچ DNS پاسخ معتبر نداد؛ تلاش با DNS سیستم…"
     render()
    }
    loadPosts()
@@ -161,20 +186,32 @@ class MainActivity: AppCompatActivity(){
  private fun loadCache(){try{val s=prefs.getString("postsCache",null)?:return;val arr=JSONArray(s);posts=(0 until arr.length()).map{val o=arr.getJSONObject(it);Post(o.getString("id"),o.getString("text"),o.optString("date"),o.optString("views"),o.optString("photo").ifEmpty{null},o.optString("video").ifEmpty{null},o.optString("docName").ifEmpty{null},o.optString("docUrl").ifEmpty{null})}}catch(e:Exception){}}
  private fun saveCache(){val arr=JSONArray();posts.forEach{p->arr.put(JSONObject().put("id",p.id).put("text",p.text).put("date",p.date).put("views",p.views).put("photo",p.photo?:"").put("video",p.video?:"").put("docName",p.docName?:"").put("docUrl",p.docUrl?:""))};prefs.edit().putString("postsCache",arr.toString()).apply()}
  private fun loadPosts(){
-  fallbackUsed=false
-  try{
-   val req=Request.Builder().url("https://t.me/s/CipherConf").header("User-Agent","Mozilla/5.0 (Linux; Android 14)").build()
-   client().newCall(req).execute().use{r->
-    if(!r.isSuccessful)throw IOException("HTTP ${r.code}")
-    val html=r.body?.string()?:""
-    val parsed=parsePosts(html)
-    if(parsed.isNotEmpty()){posts=parsed;saveCache()}
-    main.post{
-     if(fallbackUsed&&selected!=null)statusText.text="DNS انتخابی برای لود جواب نداد؛ با DNS سیستم لود شد\nسرور تست‌شده: $selected • ${selectedLatency?:-1}ms"
-     toast(if(parsed.isEmpty())"پستی پیدا نشد" else "${parsed.size} پست لود شد");render()
+  val candidates=results.values.filter{it.latency!=null}.sortedBy{it.latency}.map{it.entry}.toMutableList()
+  if(selected!=null){candidates.remove(selected);candidates.add(0,selected!!)}
+  val attempts=mutableListOf<Pair<String?,String>>()
+  candidates.forEach{attempts.add(it to feedUrl)}
+  candidates.forEach{attempts.add(it to "https://t.me/s/CipherConf")}
+  attempts.add(null to feedUrl)
+  var lastErr="نامشخص"
+  for((entry,url) in attempts){
+   try{
+    val req=Request.Builder().url(url).header("User-Agent","Mozilla/5.0 (Linux; Android 14)").build()
+    client(entry).newCall(req).execute().use{r->
+     if(!r.isSuccessful)throw IOException("HTTP ${r.code}")
+     val parsed=parsePosts(r.body?.string()?:"")
+     if(parsed.isEmpty())throw IOException("پستی در پاسخ نبود")
+     posts=parsed;saveCache()
+     if(entry!=null){selected=entry;selectedLatency=results[entry]?.latency;prefs.edit().putString("selected",entry).apply()}
+     val via=if(url==feedUrl)"از مسیر امن CipherConf" else "مستقیم از تلگرام"
+     main.post{
+      statusText.text="اتصال DNS متصل است\nسرور: ${entry?:"DNS سیستم"}   •   تأخیر: ${selectedLatency?:-1}ms\nپست‌ها $via لود شدند."
+      toast("${parsed.size} پست لود شد");render()
+     }
+     return
     }
-   }
-  }catch(e:Exception){main.post{toast("لود پست‌ها نشد: ${e.message}");render()}}
+   }catch(e:Exception){lastErr="${entry?:"سیستم"}: ${e.message}"}
+  }
+  main.post{statusText.text="لود پست‌ها نشد؛ DNS دیگری از تب DNS اضافه یا ایمپورت کن.";toast("لود پست‌ها نشد: $lastErr");render()}
  }
  private fun decodeEntities(s:String):String{
   var t=s.replace(Regex("<br\\s*/?>"),"\n").replace(Regex("<[^>]+>"),"")
@@ -245,14 +282,14 @@ class MainActivity: AppCompatActivity(){
     c.addView(spacer(8))
     val box=tv(cfgs.joinToString("\n\n"),12f,Color.parseColor("#BAE6FD"));box.background=bg(Color.parseColor("#071633"),12,Color.parseColor("#164E7A"));box.setPadding(dp(10),dp(10),dp(10),dp(10));box.textDirection=View.TEXT_DIRECTION_LTR;c.addView(box)
    }
-   if(p.photo!=null){c.addView(spacer(8));val img=ImageView(this).apply{layoutParams=LinearLayout.LayoutParams(-1,dp(220));scaleType=ImageView.ScaleType.CENTER_CROP;background=bg(Color.parseColor("#071633"),14)};c.addView(img);loadImage(p.photo,img)}
+   if(p.photo!=null){c.addView(spacer(8));val img=ImageView(this).apply{layoutParams=LinearLayout.LayoutParams(-1,dp(220));scaleType=ImageView.ScaleType.CENTER_CROP;background=bg(Color.parseColor("#071633"),14)};c.addView(img);loadImage(proxied(p.photo),img)}
    if(p.video!=null)c.addView(tv("ویدیو دارد",13f,Color.parseColor("#7DD3FC"),true))
    if(p.docName!=null)c.addView(tv("فایل: ${p.docName}",13f,Color.parseColor("#7DD3FC"),true))
    c.addView(spacer(10))
    val actions=row()
    if(cfgs.isNotEmpty())actions.addView(btn("کپی کانفیگ",true){copyText(cfgs.joinToString("\n"),"config")}.apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f)})
    val media=p.video?:p.photo
-   if(media!=null)actions.addView(btn("دانلود رسانه"){downloadMedia(media,p)}.apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(6),0,0,0)}})
+   if(media!=null)actions.addView(btn("دانلود رسانه"){downloadMedia(proxied(media),p)}.apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(6),0,0,0)}})
    if(p.docUrl!=null)actions.addView(btn("باز کردن فایل"){startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(p.docUrl)))}.apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(6),0,0,0)}})
    actions.addView(btn("اشتراک"){shareText(p.text+"\nhttps://t.me/CipherConf/${p.id}")}.apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(6),0,0,0)}})
    c.addView(actions)
@@ -261,7 +298,7 @@ class MainActivity: AppCompatActivity(){
  }
  private fun loadImage(url:String,img:ImageView){exec.execute{try{client().newCall(Request.Builder().url(url).build()).execute().use{r->val bytes=r.body?.bytes();if(bytes!=null){val bmp=BitmapFactory.decodeByteArray(bytes,0,bytes.size);main.post{img.setImageBitmap(bmp)}}}}catch(e:Exception){}}}
  private fun downloadMedia(url:String,p:Post){
-  val ext=url.substringBefore("?").substringAfterLast(".","jpg").take(5)
+  val ext=if(p.video!=null)"mp4" else "jpg"
   val name="cipherconf-${p.id}.${if(ext.isBlank())"jpg" else ext}"
   val progress=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{max=100}
   val dlg=android.app.AlertDialog.Builder(this).setTitle("دانلود رسانه").setMessage(name).setView(progress).setCancelable(false).create();dlg.show()
@@ -341,6 +378,6 @@ class MainActivity: AppCompatActivity(){
   c.addView(spacer(8))
   c.addView(btn("بازنشانی DNSهای پیش‌فرض"){resolvers=defaults.toMutableList();saveResolvers();render();startFlow()})
   content.addView(c)
-  val about=card();about.addView(tv("درباره CipherConf",16f,Color.WHITE,true));about.addView(tv("نسخه 1.0.0 تست\nپست‌های کانال @CipherConf بعد از تست و انتخاب DNS لود می‌شوند. درخواست‌های برنامه با همان resolver انتخابی resolve می‌شوند؛ اگر جواب ندهد، صادقانه گفته می‌شود و DNS سیستم جایگزین می‌شود.",14f,Color.parseColor("#C7D8F5")));content.addView(about)
+  val about=card();about.addView(tv("درباره CipherConf",16f,Color.WHITE,true));about.addView(tv("نسخه 1.0.1 تست\nپست‌های کانال @CipherConf بعد از تست و انتخاب DNS لود می‌شوند. درخواست‌های برنامه با همان resolver انتخابی resolve می‌شوند؛ اگر جواب ندهد، صادقانه گفته می‌شود و DNS سیستم جایگزین می‌شود.",14f,Color.parseColor("#C7D8F5")));content.addView(about)
  }
 }
