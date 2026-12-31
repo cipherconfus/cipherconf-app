@@ -54,6 +54,7 @@ class MainActivity: AppCompatActivity(){
  private var searchInput:EditText?=null
  private var notifChecked=false
  private val exec=Executors.newCachedThreadPool()
+ private val imgMemCache=object:android.util.LruCache<String,Bitmap>(24*1024*1024){override fun sizeOf(k:String,v:Bitmap)=v.byteCount}
  private val main=Handler(Looper.getMainLooper())
 
  override fun onCreate(b:Bundle?){super.onCreate(b)
@@ -134,8 +135,8 @@ class MainActivity: AppCompatActivity(){
   val inner=row()
   fun innerBox(iconRes:Int,label:String,value:TextView,sub:TextView):LinearLayout{
    val b=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=glass(intArrayOf(Color.parseColor("#E6123266"),Color.parseColor("#D90A1F45"),Color.parseColor("#E605122B")),16,Color.parseColor("#407DD3FC"));elevation=dp(3).toFloat();setPadding(dp(10),dp(8),dp(10),dp(8));layoutParams=LinearLayout.LayoutParams(0,dp(86),1f)}
-   val r=row();val chip=LinearLayout(this).apply{gravity=Gravity.CENTER;background=gradBg(Color.parseColor("#0369A1"),Color.parseColor("#1E40AF"),9);elevation=dp(6).toFloat();layoutParams=LinearLayout.LayoutParams(dp(26),dp(26))};chip.addView(icon(iconRes,15));r.addView(chip)
-   r.addView(tv(label,12f,Color.parseColor("#93C5FD")).apply{maxLines=1;layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(6),0,0,0)}})
+   val r=row();val chip=LinearLayout(this).apply{gravity=Gravity.CENTER;background=gradBg(Color.parseColor("#0369A1"),Color.parseColor("#1E40AF"),9);elevation=dp(6).toFloat();layoutParams=LinearLayout.LayoutParams(dp(28),dp(28))};chip.addView(icon(iconRes,16));r.addView(chip)
+   r.addView(tv(label,12f,Color.parseColor("#93C5FD")).apply{maxLines=1;gravity=Gravity.CENTER_VERTICAL;textAlignment=View.TEXT_ALIGNMENT_VIEW_START;setPadding(0,0,dp(2),0);layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(0,0,dp(9),0)}})
    b.addView(r);b.addView(spacer(6));b.addView(value);b.addView(spacer(2));b.addView(sub);return b
   }
   serverText=tv("—",17f,Color.WHITE,true).apply{textDirection=View.TEXT_DIRECTION_LTR;maxLines=1;ellipsize=TextUtils.TruncateAt.END}
@@ -395,12 +396,9 @@ class MainActivity: AppCompatActivity(){
       frame.isClickable=true
       frame.setOnClickListener{
        if(prefs.getStringSet("photoDl",emptySet())?.contains(url)==true){loadImage(proxied(url),img,blur=false);toast("عکس قبلاً دانلود شده")}
-       else downloadMedia(proxied(url),p.id,"jpg",onDone={
-        val set=(prefs.getStringSet("photoDl",emptySet())?:emptySet()).toMutableSet();set.add(url);prefs.edit().putStringSet("photoDl",set).apply()
-        chip.text="دانلود شده";loadImage(proxied(url),img,blur=false)
-       })
+       else downloadPhoto(url,p.id,img,chip)
       }
-      cell.addView(btn("دانلود عکس"){downloadMedia(proxied(url),p.id,"jpg",onDone={val set=(prefs.getStringSet("photoDl",emptySet())?:emptySet()).toMutableSet();set.add(url);prefs.edit().putStringSet("photoDl",set).apply();chip.text="دانلود شده";loadImage(proxied(url),img,blur=false)})}.apply{textSize=12f;minHeight=dp(32)})
+      cell.addView(btn("دانلود عکس"){downloadPhoto(url,p.id,img,chip)}.apply{textSize=12f;minHeight=dp(32)})
       gr.addView(cell)
      }
      if(pair.size==1&&p.photos.size>1)gr.addView(View(this).apply{layoutParams=LinearLayout.LayoutParams(0,1,1f)})
@@ -440,12 +438,75 @@ class MainActivity: AppCompatActivity(){
  private fun blurBitmap(src:Bitmap):Bitmap{
   val w=max(8,src.width/24);val h=max(8,src.height/24)
   var small=Bitmap.createScaledBitmap(src,w,h,true)
-  repeat(3){small=Bitmap.createScaledBitmap(Bitmap.createScaledBitmap(small,max(4,w/2),max(4,h/2),true),w,h,true)}
-  return Bitmap.createScaledBitmap(small,src.width,src.height,true)
+  repeat(2){small=Bitmap.createScaledBitmap(Bitmap.createScaledBitmap(small,max(4,w/2),max(4,h/2),true),w,h,true)}
+  return small
  }
- private fun loadImage(url:String,img:ImageView,blur:Boolean=false){exec.execute{try{client().newCall(Request.Builder().url(url).build()).execute().use{r->val bytes=r.body?.bytes();if(bytes!=null){val bmp=BitmapFactory.decodeByteArray(bytes,0,bytes.size);if(bmp!=null){val out=if(blur)blurBitmap(bmp) else bmp;main.post{img.setImageBitmap(out)}}}}}catch(e:Exception){}}}
- private fun downloadMedia(url:String,postId:String,ext:String,forcedName:String?=null,fallbackUrl:String?=null,onDone:(()->Unit)?=null){
-  val name=forcedName?:"cipherconf-$postId.$ext"
+ private fun imgCacheFile(url:String)=File(cacheDir,"img_"+url.hashCode().toUInt().toString(16)+".bin")
+ private fun decodeScaled(bytes:ByteArray,targetW:Int):Bitmap?{
+  val bounds=BitmapFactory.Options().apply{inJustDecodeBounds=true}
+  BitmapFactory.decodeByteArray(bytes,0,bytes.size,bounds)
+  if(bounds.outWidth<=0)return null
+  var sample=1;while(bounds.outWidth/(sample*2)>=targetW)sample*=2
+  val opts=BitmapFactory.Options().apply{inSampleSize=sample;inPreferredConfig=Bitmap.Config.RGB_565}
+  return BitmapFactory.decodeByteArray(bytes,0,bytes.size,opts)
+ }
+ private fun showBitmap(img:ImageView,bmp:Bitmap,blur:Boolean){
+  val out=if(blur)blurBitmap(bmp) else bmp
+  main.post{
+   img.setImageBitmap(out)
+   val w=if(img.width>0)img.width else dp(320)
+   if(bmp.width>0){val h=(w.toFloat()*bmp.height/bmp.width).toInt().coerceIn(dp(110),dp(340));img.layoutParams=img.layoutParams.apply{height=h}}
+  }
+ }
+ private fun loadImage(url:String,img:ImageView,blur:Boolean=false){
+  val key=url+"|"+blur
+  imgMemCache.get(key)?.let{showBitmap(img,if(blur)it else it,false);return}
+  exec.execute{try{
+   val targetW=if(img.width>0)img.width else dp(340)
+   val cf=imgCacheFile(url)
+   var bytes:ByteArray?=if(cf.exists()&&cf.length()>0)cf.readBytes() else null
+   if(bytes==null){
+    client().newCall(Request.Builder().url(url).build()).execute().use{r->bytes=r.body?.bytes()}
+    if(bytes!=null)try{cf.writeBytes(bytes!!)}catch(e:Exception){}
+   }
+   val bmp=bytes?.let{decodeScaled(it,targetW)}?:return@execute
+   val out=if(blur)blurBitmap(bmp) else bmp
+   imgMemCache.put(key,out)
+   showBitmap(img,bmp,blur)
+  }catch(e:Exception){}}
+ }
+ private fun downloadPhoto(origUrl:String,postId:String,img:ImageView,chip:TextView){
+  downloadMedia(proxied(origUrl),postId,"jpg",onBytes={bytes->
+   try{imgCacheFile(proxied(origUrl)).writeBytes(bytes)}catch(e:Exception){}
+   val bmp=decodeScaled(bytes,if(img.width>0)img.width else dp(340))
+   if(bmp!=null){imgMemCache.put(proxied(origUrl)+"|false",bmp);showBitmap(img,bmp,false)}
+  },onDone={
+   val set=(prefs.getStringSet("photoDl",emptySet())?:emptySet()).toMutableSet();set.add(origUrl);prefs.edit().putStringSet("photoDl",set).apply()
+   chip.text="دانلود شده"
+  })
+ }
+ private fun mimeFor(name:String):String=when(name.substringAfterLast(".","").lowercase()){
+  "apk"->"application/vnd.android.package-archive"
+  "txt"->"text/plain"
+  "zip"->"application/zip"
+  "mp4"->"video/mp4"
+  "pdf"->"application/pdf"
+  "jpg","jpeg"->"image/jpeg"
+  "png"->"image/png"
+  "webp"->"image/webp"
+  "gif"->"image/gif"
+  "mp3"->"audio/mpeg"
+  "ogg"->"audio/ogg"
+  else->"application/octet-stream"
+ }
+ private fun safeFileName(raw:String,postId:String,ext:String):String{
+  var name=raw.substringAfterLast("/").substringBefore("?").trim().replace(Regex("[\\\\/:*?\"<>|]"),"_")
+  if(name.isBlank())name="cipherconf-$postId.$ext"
+  if(!name.contains("."))name="$name.$ext"
+  return name
+ }
+ private fun downloadMedia(url:String,postId:String,ext:String,forcedName:String?=null,fallbackUrl:String?=null,onBytes:((ByteArray)->Unit)?=null,onDone:(()->Unit)?=null){
+  val name=safeFileName(forcedName?:"cipherconf-$postId.$ext",postId,ext)
   val progress=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{max=100}
   val dlg=android.app.AlertDialog.Builder(this).setTitle("دانلود رسانه").setMessage(name).setView(progress).setCancelable(false).create();dlg.show()
   exec.execute{
@@ -453,10 +514,12 @@ class MainActivity: AppCompatActivity(){
     client().newCall(Request.Builder().url(url).build()).execute().use{r->
      if(!r.isSuccessful)throw IOException("HTTP ${r.code}")
      val body=r.body?:throw IOException("بدون داده");val total=body.contentLength()
-     val values=ContentValues().apply{put(MediaStore.Downloads.DISPLAY_NAME,name);put(MediaStore.Downloads.MIME_TYPE,when{name.endsWith("mp4")->"video/mp4";name.endsWith("txt")->"text/plain";name.endsWith("pdf")->"application/pdf";else->"image/jpeg"});if(Build.VERSION.SDK_INT>=29)put(MediaStore.Downloads.RELATIVE_PATH,Environment.DIRECTORY_DOWNLOADS+"/CipherConf")}
+     val values=ContentValues().apply{put(MediaStore.Downloads.DISPLAY_NAME,name);put(MediaStore.Downloads.MIME_TYPE,mimeFor(name));if(Build.VERSION.SDK_INT>=29)put(MediaStore.Downloads.RELATIVE_PATH,Environment.DIRECTORY_DOWNLOADS+"/CipherConf")}
      val uri=if(Build.VERSION.SDK_INT>=29)contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI,values) else null
      val out:OutputStream=if(uri!=null)contentResolver.openOutputStream(uri)!! else FileOutputStream(File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS),name).apply{parentFile?.mkdirs()})
-     out.use{o->val buf=ByteArray(8192);var done=0L;while(true){val n=body.byteStream().read(buf);if(n<0)break;o.write(buf,0,n);done+=n;if(total>0)main.post{progress.progress=(done*100/total).toInt()}}}
+     val tee=if(onBytes!=null)ByteArrayOutputStream() else null
+     out.use{o->val buf=ByteArray(32768);var done=0L;val input=body.byteStream();while(true){val n=input.read(buf);if(n<0)break;o.write(buf,0,n);tee?.write(buf,0,n);done+=n;if(total>0)main.post{progress.progress=(done*100/total).toInt()}}}
+     if(tee!=null)onBytes?.invoke(tee.toByteArray())
     }
     main.post{dlg.dismiss();toast("در Downloads/CipherConf ذخیره شد");onDone?.invoke()}
    }catch(e:Exception){main.post{dlg.dismiss();if(fallbackUrl!=null){toast("دانلود مستقیم نشد؛ در تلگرام باز می‌شود");try{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(fallbackUrl)))}catch(_:Exception){}}else toast("دانلود نشد: ${e.message}")}}}
