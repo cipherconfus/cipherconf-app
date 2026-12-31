@@ -402,7 +402,6 @@ class MainActivity: AppCompatActivity(){
     }
     main.post{dlg.dismiss();toast("در Downloads/CipherConf ذخیره شد")}
    }catch(e:Exception){main.post{dlg.dismiss();if(fallbackUrl!=null){toast("دانلود مستقیم نشد؛ در تلگرام باز می‌شود");try{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(fallbackUrl)))}catch(_:Exception){}}else toast("دانلود نشد: ${e.message}")}}}
-  }
  }
  private fun downloadDoc(d:DocFile){
   val url="https://$workerHost/doc?mid=${d.msgId}&name="+URLEncoder.encode(d.name,"UTF-8")
