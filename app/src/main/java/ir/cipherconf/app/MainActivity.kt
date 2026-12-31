@@ -46,6 +46,7 @@ class MainActivity: AppCompatActivity(){
  private lateinit var serverText:TextView
  private lateinit var latencyText:TextView
  private lateinit var latencyQuality:TextView
+ private lateinit var serverName:TextView
  private lateinit var badgeText:TextView
  private lateinit var dotView:View
  private lateinit var navRow:LinearLayout
@@ -75,20 +76,20 @@ class MainActivity: AppCompatActivity(){
  }
  private fun glass(colors:IntArray,r:Int,stroke:Int):LayerDrawable{
   val base=GradientDrawable(GradientDrawable.Orientation.TL_BR,colors).apply{cornerRadius=dp(r).toFloat();setStroke(dp(1),stroke)}
-  val sheen=GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,intArrayOf(Color.parseColor("#59FFFFFF"),Color.parseColor("#14FFFFFF"),Color.TRANSPARENT)).apply{cornerRadius=dp(r).toFloat()}
-  val rim=GradientDrawable().apply{cornerRadius=dp(r).toFloat();setColor(Color.TRANSPARENT);setStroke(dp(1),Color.parseColor("#73E0F2FE"))}
+  val sheen=GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,intArrayOf(Color.parseColor("#24FFFFFF"),Color.parseColor("#08FFFFFF"),Color.TRANSPARENT)).apply{cornerRadius=dp(r).toFloat()}
+  val rim=GradientDrawable().apply{cornerRadius=dp(r).toFloat();setColor(Color.TRANSPARENT);setStroke(dp(1),Color.parseColor("#407DD3FC"))}
   return LayerDrawable(arrayOf(base,sheen,rim)).apply{setLayerInset(1,dp(1),dp(1),dp(1),dp(1));setLayerInset(2,dp(1),dp(1),dp(1),dp(1))}
  }
  private fun bg(c:Int,r:Int=18,stroke:Int?=null):Drawable{
   if(c==Color.TRANSPARENT)return GradientDrawable().apply{cornerRadius=dp(r).toFloat();setColor(c)}
   val translucent=Color.argb(maxOf(Color.alpha(c),205),Color.red(c),Color.green(c),Color.blue(c))
-  return glass(intArrayOf(shade(translucent,.22f),translucent,shade(translucent,-.28f)),r,stroke?:Color.parseColor("#4D7DD3FC"))
+  return glass(intArrayOf(shade(translucent,.08f),translucent,shade(translucent,-.18f)),r,stroke?:Color.parseColor("#337DD3FC"))
  }
- private fun gradBg(c1:Int,c2:Int,r:Int=18):Drawable=glass(intArrayOf(shade(c1,.35f),c1,c2,shade(c2,-.18f)),r,Color.parseColor("#80BAE6FD"))
+ private fun gradBg(c1:Int,c2:Int,r:Int=18):Drawable=glass(intArrayOf(shade(c1,.14f),c1,c2,shade(c2,-.12f)),r,Color.parseColor("#597DD3FC"))
  private fun pressFx(v:View){v.setOnTouchListener{view,ev->when(ev.action){MotionEvent.ACTION_DOWN->view.animate().scaleX(.96f).scaleY(.96f).setDuration(90).start();MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL->view.animate().scaleX(1f).scaleY(1f).setDuration(160).start()};false}}
  private fun tv(t:String,size:Float=15f,color:Int=Color.WHITE,bold:Boolean=false):TextView=TextView(this).apply{text=t;textSize=size;setTextColor(color);if(bold)setTypeface(typeface,Typeface.BOLD);setLineSpacing(0f,1.25f)}
- private fun btn(t:String,primary:Boolean=false,click:()->Unit):Button=Button(this).apply{text=t;textSize=13f;isAllCaps=false;setTextColor(Color.WHITE);background=StateListDrawable().apply{addState(intArrayOf(android.R.attr.state_pressed),if(primary)gradBg(Color.parseColor("#0284C7"),Color.parseColor("#1D4ED8"),999)else bg(Color.parseColor("#1B3A73"),999,Color.parseColor("#7DD3FC")));addState(intArrayOf(),if(primary)gradBg(Color.parseColor("#22D3EE"),Color.parseColor("#2563EB"),999)else bg(Color.parseColor("#16325F"),999,Color.parseColor("#5B9BD5")))};setPadding(dp(14),dp(6),dp(14),dp(6));minHeight=dp(40);maxLines=1;elevation=dp(7).toFloat();stateListAnimator=null;pressFx(this);setOnClickListener{click()}}
- private fun card():LinearLayout=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=glass(intArrayOf(Color.parseColor("#E61B3A73"),Color.parseColor("#D90D2148"),Color.parseColor("#E605122B")),26,Color.parseColor("#667DD3FC"));setPadding(dp(13),dp(11),dp(13),dp(11));elevation=dp(10).toFloat();layoutParams=LinearLayout.LayoutParams(-1,-2).apply{setMargins(0,0,0,dp(9))}}
+ private fun btn(t:String,primary:Boolean=false,click:()->Unit):Button=Button(this).apply{text=t;textSize=13f;isAllCaps=false;setTextColor(Color.WHITE);background=StateListDrawable().apply{addState(intArrayOf(android.R.attr.state_pressed),if(primary)gradBg(Color.parseColor("#0284C7"),Color.parseColor("#1D4ED8"),14)else bg(Color.parseColor("#122A57"),14,Color.parseColor("#7DD3FC")));addState(intArrayOf(),if(primary)gradBg(Color.parseColor("#22D3EE"),Color.parseColor("#2563EB"),14)else bg(Color.parseColor("#0D2148"),14,Color.parseColor("#5B9BD5")))};setPadding(dp(12),0,dp(12),0);minHeight=dp(40);minimumHeight=dp(40);maxLines=1;elevation=dp(3).toFloat();stateListAnimator=null;pressFx(this);setOnClickListener{click()}}
+ private fun card():LinearLayout=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=glass(intArrayOf(Color.parseColor("#E60D2148"),Color.parseColor("#E6081836"),Color.parseColor("#F2040E24")),20,Color.parseColor("#407DD3FC"));setPadding(dp(12),dp(10),dp(12),dp(10));elevation=dp(4).toFloat();layoutParams=LinearLayout.LayoutParams(-1,-2).apply{setMargins(0,0,0,dp(9))}}
  private fun row():LinearLayout=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
  private fun spacer(h:Int)=View(this).apply{layoutParams=LinearLayout.LayoutParams(-1,dp(h))}
 
@@ -100,11 +101,12 @@ class MainActivity: AppCompatActivity(){
   badgeText.setTextColor(Color.parseColor(if(connected)"#4ADE80" else "#FACC15"))
   dotView.background=bg(Color.parseColor(if(connected)"#22C55E" else "#FACC15"),10)
   serverText.text=selected?.replace("https://","")?.substringBefore("/")?:"—"
+  if(::serverName.isInitialized)serverName.text=when(serverText.text.toString()){"1.1.1.1"->"Cloudflare";"8.8.8.8","8.8.4.4"->"Google";"9.9.9.9"->"Quad9";"94.140.14.14"->"AdGuard";"208.67.222.222"->"OpenDNS";else->"resolver فعال"}
   latencyText.text=if(selectedLatency!=null)"${selectedLatency}ms" else "—"
   if(::latencyQuality.isInitialized)latencyQuality.text=when{selectedLatency==null->"—";selectedLatency!!<80->"عالی";selectedLatency!!<200->"خوب";selectedLatency!!<500->"متوسط";else->"کند"}
  }
  private fun buildUi(){
-  val root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(Color.parseColor("#123B7A"),Color.parseColor("#071633"),Color.parseColor("#020617"),Color.parseColor("#1E1B4B")));setPadding(dp(12),dp(10),dp(12),dp(8))}
+  val root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(Color.parseColor("#0A1F42"),Color.parseColor("#050F26"),Color.parseColor("#020617"),Color.parseColor("#0B1030")));setPadding(dp(12),dp(10),dp(12),dp(8))}
   val head=row()
   val logo=LinearLayout(this).apply{gravity=Gravity.CENTER;background=gradBg(Color.parseColor("#22D3EE"),Color.parseColor("#7C3AED"),16);elevation=dp(12).toFloat();layoutParams=LinearLayout.LayoutParams(dp(44),dp(44))}
   logo.addView(icon(R.drawable.ic_shield,24));head.addView(logo)
@@ -121,7 +123,7 @@ class MainActivity: AppCompatActivity(){
   head.addView(circle(R.drawable.ic_refresh){startFlow()})
   root.addView(head);root.addView(spacer(10))
   // Big glass DNS status card (mockup)
-  val sc=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=glass(intArrayOf(Color.parseColor("#F21E5AA8"),Color.parseColor("#E60B2A5E"),Color.parseColor("#F2041028")),30,Color.parseColor("#8C7DD3FC"));elevation=dp(16).toFloat();setPadding(dp(13),dp(11),dp(13),dp(11));layoutParams=LinearLayout.LayoutParams(-1,-2).apply{setMargins(0,0,0,dp(8))}}
+  val sc=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=glass(intArrayOf(Color.parseColor("#F20D2B5E"),Color.parseColor("#E6081B3D"),Color.parseColor("#F2030B1F")),22,Color.parseColor("#597DD3FC"));elevation=dp(6).toFloat();setPadding(dp(13),dp(11),dp(13),dp(11));layoutParams=LinearLayout.LayoutParams(-1,-2).apply{setMargins(0,0,0,dp(8))}}
   val top=row()
   dotView=View(this).apply{layoutParams=LinearLayout.LayoutParams(dp(14),dp(14));background=bg(Color.parseColor("#FACC15"),7)}
   top.addView(dotView)
@@ -131,14 +133,15 @@ class MainActivity: AppCompatActivity(){
   top.addView(badgeText);sc.addView(top);sc.addView(spacer(8))
   val inner=row()
   fun innerBox(iconRes:Int,label:String,value:TextView,sub:TextView):LinearLayout{
-   val b=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=glass(intArrayOf(Color.parseColor("#CC1E4A8A"),Color.parseColor("#B30A2149"),Color.parseColor("#CC050F24")),22,Color.parseColor("#667DD3FC"));elevation=dp(7).toFloat();setPadding(dp(11),dp(9),dp(11),dp(9));layoutParams=LinearLayout.LayoutParams(0,dp(84),1f)}
-   val r=row();val chip=LinearLayout(this).apply{gravity=Gravity.CENTER;background=gradBg(Color.parseColor("#0EA5E9"),Color.parseColor("#1D4ED8"),12);elevation=dp(6).toFloat();layoutParams=LinearLayout.LayoutParams(dp(32),dp(32))};chip.addView(icon(iconRes,18));r.addView(chip)
+   val b=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=glass(intArrayOf(Color.parseColor("#E6123266"),Color.parseColor("#D90A1F45"),Color.parseColor("#E605122B")),16,Color.parseColor("#407DD3FC"));elevation=dp(3).toFloat();setPadding(dp(10),dp(8),dp(10),dp(8));layoutParams=LinearLayout.LayoutParams(0,dp(86),1f)}
+   val r=row();val chip=LinearLayout(this).apply{gravity=Gravity.CENTER;background=gradBg(Color.parseColor("#0369A1"),Color.parseColor("#1E40AF"),9);elevation=dp(6).toFloat();layoutParams=LinearLayout.LayoutParams(dp(26),dp(26))};chip.addView(icon(iconRes,15));r.addView(chip)
    r.addView(tv(label,12f,Color.parseColor("#93C5FD")).apply{maxLines=1;layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(6),0,0,0)}})
    b.addView(r);b.addView(spacer(6));b.addView(value);b.addView(spacer(2));b.addView(sub);return b
   }
   serverText=tv("—",17f,Color.WHITE,true).apply{textDirection=View.TEXT_DIRECTION_LTR;maxLines=1;ellipsize=TextUtils.TruncateAt.END}
   latencyText=tv("—",17f,Color.WHITE,true).apply{textDirection=View.TEXT_DIRECTION_LTR;maxLines=1}
-  inner.addView(innerBox(R.drawable.ic_globe,"سریع‌ترین سرور",serverText,tv("resolver فعال",12f,Color.parseColor("#A9C2E8"))))
+  serverName=tv("resolver فعال",12f,Color.parseColor("#A9C2E8"))
+  inner.addView(innerBox(R.drawable.ic_globe,"سریع‌ترین سرور",serverText,serverName))
   inner.addView(View(this).apply{layoutParams=LinearLayout.LayoutParams(dp(10),1)})
   latencyQuality=tv("—",12f,Color.parseColor("#4ADE80"),true)
   inner.addView(innerBox(R.drawable.ic_speed,"تأخیر",latencyText,latencyQuality))
@@ -151,7 +154,7 @@ class MainActivity: AppCompatActivity(){
   val scroll=ScrollView(this).apply{layoutParams=LinearLayout.LayoutParams(-1,0,1f);isFillViewport=true}
   content=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
   scroll.addView(content);root.addView(scroll)
-  navRow=row().apply{background=glass(intArrayOf(Color.parseColor("#E61E4A8A"),Color.parseColor("#D90A1B3D"),Color.parseColor("#E6030B1F")),999,Color.parseColor("#737DD3FC"));elevation=dp(16).toFloat();setPadding(dp(5),dp(5),dp(5),dp(5));layoutParams=LinearLayout.LayoutParams(-1,-2).apply{setMargins(dp(2),dp(4),dp(2),dp(2))}}
+  navRow=row().apply{background=glass(intArrayOf(Color.parseColor("#F20D2148"),Color.parseColor("#E6081836"),Color.parseColor("#F2030B1F")),24,Color.parseColor("#407DD3FC"));elevation=dp(6).toFloat();setPadding(dp(5),dp(5),dp(5),dp(5));layoutParams=LinearLayout.LayoutParams(-1,-2).apply{setMargins(dp(2),dp(4),dp(2),dp(2))}}
   root.addView(navRow)
   setContentView(root)
   render()
@@ -160,7 +163,7 @@ class MainActivity: AppCompatActivity(){
   navRow.removeAllViews()
   listOf(Triple("posts","پست‌ها",R.drawable.ic_posts),Triple("channels","کانال‌ها",R.drawable.ic_channels),Triple("dns","DNS",R.drawable.ic_globe),Triple("downloads","دانلودها",R.drawable.ic_download),Triple("settings","تنظیمات",R.drawable.ic_settings)).forEach{(k,label,res)->
    val active=tab==k
-   val item=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;isClickable=true;setPadding(0,dp(4),0,dp(4));background=if(active)gradBg(Color.parseColor("#22D3EE"),Color.parseColor("#2563EB"),999) else bg(Color.TRANSPARENT,999);elevation=if(active)dp(9).toFloat() else 0f;pressFx(this);layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(3),0,dp(3),0)};setOnClickListener{tab=k;render()}}
+   val item=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;isClickable=true;setPadding(0,dp(4),0,dp(4));background=if(active)gradBg(Color.parseColor("#0891B2"),Color.parseColor("#1D4ED8"),14) else bg(Color.TRANSPARENT,999);elevation=if(active)dp(9).toFloat() else 0f;pressFx(this);layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(3),0,dp(3),0)};setOnClickListener{tab=k;render()}}
    item.addView(icon(res,18,if(active)Color.WHITE else Color.parseColor("#93C5FD")))
    item.addView(tv(label,10f,if(active)Color.WHITE else Color.parseColor("#93C5FD"),active).apply{maxLines=1;gravity=Gravity.CENTER})
    navRow.addView(item)
@@ -348,7 +351,7 @@ class MainActivity: AppCompatActivity(){
   headRow.addView(tv("پست‌های @$currentChannel",17f,Color.WHITE,true).apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f)})
   headRow.addView(tv("@$currentChannel",13f,Color.parseColor("#7DD3FC"),true).apply{background=bg(Color.parseColor("#0D2148"),12,Color.parseColor("#24508F"));setPadding(dp(12),dp(6),dp(12),dp(6));textDirection=View.TEXT_DIRECTION_LTR;isClickable=true;setOnClickListener{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://t.me/$currentChannel")))}})
   content.addView(headRow);content.addView(spacer(8))
-  val search=EditText(this).apply{hint="جستجو در پست‌ها…";setText(query);setTextColor(Color.WHITE);setHintTextColor(Color.parseColor("#7C93B8"));background=bg(Color.parseColor("#122A57"),999,Color.parseColor("#5B9BD5"));setPadding(dp(12),dp(8),dp(12),dp(8));maxLines=1;layoutParams=LinearLayout.LayoutParams(0,dp(44),1f)}
+  val search=EditText(this).apply{hint="جستجو در پست‌ها…";setText(query);setTextColor(Color.WHITE);setHintTextColor(Color.parseColor("#7C93B8"));background=bg(Color.parseColor("#0A1F42"),14,Color.parseColor("#407DD3FC"));setPadding(dp(12),dp(8),dp(12),dp(8));maxLines=1;layoutParams=LinearLayout.LayoutParams(0,dp(42),1f)}
   searchInput=search
   val searchRow=row();searchRow.addView(search)
   searchRow.addView(btn("پاک"){query="";search.setText("")}.apply{layoutParams=LinearLayout.LayoutParams(-2,-2).apply{setMargins(dp(6),0,0,0)}})
@@ -427,7 +430,7 @@ class MainActivity: AppCompatActivity(){
    c.addView(actions)
    content.addView(c)
   }
-  val txt=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=glass(intArrayOf(Color.parseColor("#D91B3A73"),Color.parseColor("#CC071633")),26,Color.parseColor("#667DD3FC"));setPadding(dp(16),dp(14),dp(16),dp(14));layoutParams=LinearLayout.LayoutParams(-1,-2).apply{setMargins(0,dp(2),0,dp(12))}}
+  val txt=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=glass(intArrayOf(Color.parseColor("#E60D2148"),Color.parseColor("#E605122B")),20,Color.parseColor("#407DD3FC"));setPadding(dp(16),dp(14),dp(16),dp(14));layoutParams=LinearLayout.LayoutParams(-1,-2).apply{setMargins(0,dp(2),0,dp(12))}}
   val tr=row();tr.addView(icon(R.drawable.ic_file,24,Color.parseColor("#38BDF8")))
   val tb=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(10),0,dp(10),0)}}
   tb.addView(tv("ایمپورت سرور از فایل TXT",16f,Color.WHITE,true))
@@ -531,7 +534,7 @@ class MainActivity: AppCompatActivity(){
   content.addView(tv("کانال‌ها",17f,Color.WHITE,true));content.addView(spacer(4))
   content.addView(tv("آیدی کانال عمومی را اضافه کن؛ روی کانال بزن تا پست‌هایش بیاید.",12f,Color.parseColor("#A9C2E8")).apply{maxLines=1;ellipsize=TextUtils.TruncateAt.END});content.addView(spacer(8))
   val addRow=row()
-  val input=EditText(this).apply{hint="@username";setTextColor(Color.WHITE);setHintTextColor(Color.parseColor("#7C93B8"));background=bg(Color.parseColor("#122A57"),999,Color.parseColor("#5B9BD5"));setPadding(dp(12),dp(8),dp(12),dp(8));maxLines=1;layoutParams=LinearLayout.LayoutParams(0,dp(44),1f);textDirection=View.TEXT_DIRECTION_LTR}
+  val input=EditText(this).apply{hint="@username";setTextColor(Color.WHITE);setHintTextColor(Color.parseColor("#7C93B8"));background=bg(Color.parseColor("#0A1F42"),14,Color.parseColor("#407DD3FC"));setPadding(dp(12),dp(8),dp(12),dp(8));maxLines=1;layoutParams=LinearLayout.LayoutParams(0,dp(42),1f);textDirection=View.TEXT_DIRECTION_LTR}
   addRow.addView(input)
   addRow.addView(btn("افزودن کانال",true){
    var v=input.text.toString().trim()
@@ -641,11 +644,11 @@ class MainActivity: AppCompatActivity(){
   r.addView(btn("ایمپورت txt"){pickTxt()}.apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(8),0,0,0)}})
   content.addView(r);content.addView(spacer(10))
   val addRow=row()
-  val input=EditText(this).apply{hint="DNS جدید: 1.1.1.1";setTextColor(Color.WHITE);setHintTextColor(Color.parseColor("#7C93B8"));background=bg(Color.parseColor("#122A57"),999,Color.parseColor("#5B9BD5"));setPadding(dp(12),dp(8),dp(12),dp(8));maxLines=1;layoutParams=LinearLayout.LayoutParams(0,dp(46),1f);textDirection=View.TEXT_DIRECTION_LTR}
+  val input=EditText(this).apply{hint="DNS جدید: 1.1.1.1";setTextColor(Color.WHITE);setHintTextColor(Color.parseColor("#7C93B8"));background=bg(Color.parseColor("#0A1F42"),14,Color.parseColor("#407DD3FC"));setPadding(dp(12),dp(8),dp(12),dp(8));maxLines=1;layoutParams=LinearLayout.LayoutParams(0,dp(42),1f);textDirection=View.TEXT_DIRECTION_LTR}
   addRow.addView(input)
   addRow.addView(btn("افزودن",true){val v=input.text.toString().trim();if(!validEntry(v))toast("DNS معتبر نیست")else if(resolvers.contains(v))toast("قبلاً هست")else{resolvers.add(v);saveResolvers();render();toast("اضافه شد")}}.apply{layoutParams=LinearLayout.LayoutParams(-2,-2).apply{setMargins(dp(8),0,0,0)}})
   content.addView(addRow);content.addView(spacer(10))
-  val search=EditText(this).apply{hint="جستجوی سرور…";setText(dnsQuery);setTextColor(Color.WHITE);setHintTextColor(Color.parseColor("#7C93B8"));background=bg(Color.parseColor("#122A57"),999,Color.parseColor("#5B9BD5"));setPadding(dp(12),dp(8),dp(12),dp(8));maxLines=1;textDirection=View.TEXT_DIRECTION_LTR}
+  val search=EditText(this).apply{hint="جستجوی سرور…";setText(dnsQuery);setTextColor(Color.WHITE);setHintTextColor(Color.parseColor("#7C93B8"));background=bg(Color.parseColor("#0A1F42"),14,Color.parseColor("#407DD3FC"));setPadding(dp(12),dp(8),dp(12),dp(8));maxLines=1;textDirection=View.TEXT_DIRECTION_LTR}
   search.addTextChangedListener(object:TextWatcher{override fun afterTextChanged(s:Editable?){val q=s?.toString()?:"";if(q!=dnsQuery){dnsQuery=q;render();searchInput?.let{it.requestFocus();it.setSelection(it.text.length)}}};override fun beforeTextChanged(s:CharSequence?,a:Int,b:Int,c:Int){};override fun onTextChanged(s:CharSequence?,a:Int,b:Int,c:Int){}})
   searchInput=search
   content.addView(search);content.addView(spacer(8))
