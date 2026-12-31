@@ -27,7 +27,9 @@ data class ResolverResult(val entry:String,val latency:Long?,val error:String?)
 class MainActivity: AppCompatActivity(){
  private val prefs by lazy{getSharedPreferences("cipherconf",MODE_PRIVATE)}
  private val defaults=listOf("https://1.1.1.1/dns-query","https://8.8.8.8/resolve","1.1.1.1","8.8.8.8","9.9.9.9","94.140.14.14","208.67.222.222","8.8.4.4")
- private val feedUrl="https://cipherconf-feed.cipherconf.workers.dev/feed"
+ private fun feedUrl()="https://cipherconf-feed.cipherconf.workers.dev/feed?channel=$currentChannel"
+ private var channels=mutableListOf("CipherConf")
+ private var currentChannel="CipherConf"
  private val workerHost="cipherconf-feed.cipherconf.workers.dev"
  private var resolvers=mutableListOf<String>()
  private var results=mapOf<String,ResolverResult>()
@@ -53,6 +55,10 @@ class MainActivity: AppCompatActivity(){
   resolvers=(prefs.getStringSet("resolvers",null)?.toList()?:defaults).toMutableList()
   if(prefs.getInt("cfgVer",1)<2){defaults.forEach{if(!resolvers.contains(it))resolvers.add(0,it)};prefs.edit().putInt("cfgVer",2).putStringSet("resolvers",resolvers.toSet()).apply()}
   selected=prefs.getString("selected",null)
+  try{val ca=JSONArray(prefs.getString("channelsList","[\"CipherConf\"]"));channels=(0 until ca.length()).map{ca.getString(it)}.toMutableList()}catch(e:Exception){}
+  if(!channels.any{it.equals("CipherConf",true)})channels.add(0,"CipherConf")
+  channels.sortWith(compareBy({!it.equals("CipherConf",true)},{it.lowercase()}))
+  currentChannel=prefs.getString("currentChannel","CipherConf")?:"CipherConf"
   loadCache()
   buildUi()
   startFlow()
@@ -129,15 +135,15 @@ class MainActivity: AppCompatActivity(){
  }
  private fun renderNav(){
   navRow.removeAllViews()
-  listOf(Triple("posts","پست‌ها",R.drawable.ic_posts),Triple("dns","DNS",R.drawable.ic_globe),Triple("downloads","دانلودها",R.drawable.ic_download),Triple("settings","تنظیمات",R.drawable.ic_settings)).forEach{(k,label,res)->
+  listOf(Triple("posts","پست‌ها",R.drawable.ic_posts),Triple("channels","کانال‌ها",R.drawable.ic_channels),Triple("dns","DNS",R.drawable.ic_globe),Triple("downloads","دانلودها",R.drawable.ic_download),Triple("settings","تنظیمات",R.drawable.ic_settings)).forEach{(k,label,res)->
    val active=tab==k
    val item=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;isClickable=true;setPadding(0,dp(6),0,dp(6));background=if(active)gradBg(Color.parseColor("#0EA5E9"),Color.parseColor("#2563EB"),16) else bg(Color.TRANSPARENT,16);layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(3),0,dp(3),0)};setOnClickListener{tab=k;render()}}
    item.addView(icon(res,20,if(active)Color.WHITE else Color.parseColor("#93C5FD")))
-   item.addView(tv(label,12f,if(active)Color.WHITE else Color.parseColor("#93C5FD"),active).apply{maxLines=1;gravity=Gravity.CENTER})
+   item.addView(tv(label,11f,if(active)Color.WHITE else Color.parseColor("#93C5FD"),active).apply{maxLines=1;gravity=Gravity.CENTER})
    navRow.addView(item)
   }
  }
- private fun render(){renderNav();content.removeAllViews();when(tab){"posts"->renderPosts();"dns"->renderDns();"downloads"->renderDownloads();else->renderSettings()}}
+ private fun render(){renderNav();content.removeAllViews();when(tab){"posts"->renderPosts();"channels"->renderChannels();"dns"->renderDns();"downloads"->renderDownloads();else->renderSettings()}}
  private fun toast(t:String)=Toast.makeText(this,t,Toast.LENGTH_SHORT).show()
 
  // ---------- DNS ----------
@@ -230,30 +236,30 @@ class MainActivity: AppCompatActivity(){
   }
  }
  // ---------- Posts ----------
- private fun loadCache(){try{val s=prefs.getString("postsCache",null)?:return;val arr=JSONArray(s);posts=(0 until arr.length()).map{val o=arr.getJSONObject(it)
+ private fun loadCache(){try{val s=prefs.getString("postsCache_"+currentChannel.lowercase(),prefs.getString("postsCache",null))?:return;val arr=JSONArray(s);posts=(0 until arr.length()).map{val o=arr.getJSONObject(it)
   val photos=mutableListOf<String>();o.optJSONArray("photos")?.let{a->for(i in 0 until a.length())photos.add(a.getString(i))};if(photos.isEmpty())o.optString("photo").ifEmpty{null}?.let{photos.add(it)}
   val videos=mutableListOf<String>();o.optJSONArray("videos")?.let{a->for(i in 0 until a.length())videos.add(a.getString(i))};if(videos.isEmpty())o.optString("video").ifEmpty{null}?.let{videos.add(it)}
   val docs=mutableListOf<DocFile>();o.optJSONArray("docs")?.let{a->for(i in 0 until a.length()){val d=a.getJSONObject(i);docs.add(DocFile(d.optString("name"),d.optString("size"),d.optString("msgId"),d.optString("url")))}}
   Post(o.getString("id"),o.getString("text"),o.optString("date"),o.optString("views"),photos,videos,docs)}}catch(e:Exception){}}
- private fun saveCache(){val arr=JSONArray();posts.forEach{p->arr.put(JSONObject().put("id",p.id).put("text",p.text).put("date",p.date).put("views",p.views).put("photos",JSONArray(p.photos)).put("videos",JSONArray(p.videos)).put("docs",JSONArray(p.docs.map{d->JSONObject().put("name",d.name).put("size",d.size).put("msgId",d.msgId).put("url",d.url)})))};prefs.edit().putString("postsCache",arr.toString()).apply()}
+ private fun saveCache(){val arr=JSONArray();posts.forEach{p->arr.put(JSONObject().put("id",p.id).put("text",p.text).put("date",p.date).put("views",p.views).put("photos",JSONArray(p.photos)).put("videos",JSONArray(p.videos)).put("docs",JSONArray(p.docs.map{d->JSONObject().put("name",d.name).put("size",d.size).put("msgId",d.msgId).put("url",d.url)})))};prefs.edit().putString("postsCache_"+currentChannel.lowercase(),arr.toString()).apply()}
  private fun loadPosts(){
   val candidates=results.values.filter{it.latency!=null}.sortedBy{it.latency}.map{it.entry}.toMutableList()
   if(selected!=null){candidates.remove(selected);candidates.add(0,selected!!)}
   val attempts=mutableListOf<Pair<String?,String>>()
-  candidates.forEach{attempts.add(it to feedUrl)}
-  candidates.forEach{attempts.add(it to "https://t.me/s/CipherConf")}
-  attempts.add(null to feedUrl)
+  candidates.forEach{attempts.add(it to feedUrl())}
+  candidates.forEach{attempts.add(it to "https://t.me/s/$currentChannel")}
+  attempts.add(null to feedUrl())
   var lastErr="نامشخص"
   for((entry,url) in attempts){
    try{
     val req=Request.Builder().url(url).header("User-Agent","Mozilla/5.0 (Linux; Android 14)").build()
     client(entry).newCall(req).execute().use{r->
      if(!r.isSuccessful)throw IOException("HTTP ${r.code}")
-     val parsed=parsePosts(r.body?.string()?:"")
+     val parsed=parsePosts(r.body?.string()?:"",currentChannel)
      if(parsed.isEmpty())throw IOException("پستی در پاسخ نبود")
      posts=parsed;saveCache()
      if(entry!=null){selected=entry;selectedLatency=results[entry]?.latency;prefs.edit().putString("selected",entry).apply()}
-     val via=if(url==feedUrl)"از مسیر امن CipherConf" else "مستقیم از تلگرام"
+     val via=if(url==feedUrl())"از مسیر امن CipherConf" else "مستقیم از تلگرام"
      main.post{
       setStatus("اتصال DNS متصل است",true)
       toast("${parsed.size} پست لود شد");render()
@@ -287,9 +293,9 @@ class MainActivity: AppCompatActivity(){
    "%04d/%02d/%02d  %02d:%02d".format(jy,jm,jd,hh,mm)
   }catch(e:Exception){iso}
  }
- private fun parsePosts(html:String):List<Post>{
+ private fun parsePosts(html:String,channel:String):List<Post>{
   val out=mutableListOf<Post>()
-  val chunks=html.split("data-post=\"CipherConf/").drop(1)
+  val chunks=html.split(Regex("data-post=\"(?i)"+Regex.escape(channel)+"/")).drop(1)
   for(chunk in chunks){
    val id=chunk.substringBefore("\"");if(!id.all{it.isDigit()})continue
    val textHtml=Regex("""tgme_widget_message_text[^>]*>(.*?)</div>\s*<div class="tgme_widget_message_(?:info|footer)""",RegexOption.DOT_MATCHES_ALL).find(chunk)?.groupValues?.get(1)
@@ -300,7 +306,7 @@ class MainActivity: AppCompatActivity(){
    val photos=Regex("""tgme_widget_message_photo_wrap[^>]*background-image:url\('([^']+)'\)""").findAll(chunk).map{it.groupValues[1]}.distinct().toList()
    val videos=Regex("""<video[^>]*src="([^"]+)"""").findAll(chunk).map{it.groupValues[1].replace("&amp;","&")}.distinct().toList()
    val docs=Regex("""tgme_widget_message_document_wrap" href="([^"]+)"[\s\S]*?tgme_widget_message_document_title[^>]*>([^<]+)</div>\s*<div class="tgme_widget_message_document_extra"[^>]*>([^<]*)</div>""").findAll(chunk).map{m->
-    val href=m.groupValues[1];val mid=Regex("""/CipherConf/(\d+)""").find(href)?.groupValues?.get(1)?:id
+    val href=m.groupValues[1];val mid=Regex("""/"""+Regex.escape(channel)+"""/(\d+)""",RegexOption.IGNORE_CASE).find(href)?.groupValues?.get(1)?:id
     DocFile(decodeEntities(m.groupValues[2]),m.groupValues[3].trim(),mid,href)
    }.toList()
    if(text.isNotEmpty()||photos.isNotEmpty()||videos.isNotEmpty()||docs.isNotEmpty())out.add(Post(id,text,jalali(dateIso),views,photos,videos,docs))
@@ -313,14 +319,14 @@ class MainActivity: AppCompatActivity(){
 
  private fun renderPosts(){
   val headRow=row()
-  headRow.addView(tv("پست‌های اخیر کانال",19f,Color.WHITE,true).apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f)})
-  headRow.addView(tv("@CipherConf",13f,Color.parseColor("#7DD3FC"),true).apply{background=bg(Color.parseColor("#0D2148"),12,Color.parseColor("#24508F"));setPadding(dp(12),dp(6),dp(12),dp(6));textDirection=View.TEXT_DIRECTION_LTR;isClickable=true;setOnClickListener{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://t.me/CipherConf")))}})
+  headRow.addView(tv("پست‌های @$currentChannel",19f,Color.WHITE,true).apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f)})
+  headRow.addView(tv("@$currentChannel",13f,Color.parseColor("#7DD3FC"),true).apply{background=bg(Color.parseColor("#0D2148"),12,Color.parseColor("#24508F"));setPadding(dp(12),dp(6),dp(12),dp(6));textDirection=View.TEXT_DIRECTION_LTR;isClickable=true;setOnClickListener{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://t.me/$currentChannel")))}})
   content.addView(headRow);content.addView(spacer(10))
   val search=EditText(this).apply{hint="جستجو در پست‌ها…";setText(query);setTextColor(Color.WHITE);setHintTextColor(Color.parseColor("#7C93B8"));background=bg(Color.parseColor("#0A1B3D"),14,Color.parseColor("#1D3E73"));setPadding(dp(14),dp(10),dp(14),dp(10))}
   search.addTextChangedListener(object:TextWatcher{override fun afterTextChanged(s:Editable?){query=s?.toString()?:"";renderPostList()};override fun beforeTextChanged(s:CharSequence?,a:Int,b:Int,c:Int){};override fun onTextChanged(s:CharSequence?,a:Int,b:Int,c:Int){}})
   content.addView(search);content.addView(spacer(8))
   val r=row();r.addView(btn("به‌روزرسانی پست‌ها",true){startFlow()}.apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f)})
-  r.addView(btn("@CipherConf"){startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://t.me/CipherConf")))}.apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(8),0,0,0)}})
+  r.addView(btn("@$currentChannel"){startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://t.me/$currentChannel")))}.apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(8),0,0,0)}})
   content.addView(r);content.addView(spacer(10))
   renderPostList()
  }
@@ -331,7 +337,7 @@ class MainActivity: AppCompatActivity(){
   if(list.isEmpty()){content.addView(tv(if(posts.isEmpty())"هنوز پستی لود نشده؛ اول DNS تست می‌شود." else "نتیجه‌ای پیدا نشد.",14f,Color.parseColor("#A9C2E8")));return}
   list.forEach{p->
    val c=card()
-   c.addView(tv("CipherConf  •  پست ${p.id}",13f,Color.parseColor("#7DD3FC"),true))
+   c.addView(tv("@$currentChannel  •  پست ${p.id}",13f,Color.parseColor("#7DD3FC"),true))
    c.addView(tv(listOf(p.date,if(p.views.isNotEmpty())"بازدید ${p.views}" else "").filter{it.isNotEmpty()}.joinToString("  •  "),12f,Color.parseColor("#8FA8CC")))
    if(p.text.isNotEmpty()){c.addView(spacer(6));c.addView(tv(p.text,15f))}
    val cfgs=configs(p.text)
@@ -374,7 +380,7 @@ class MainActivity: AppCompatActivity(){
    c.addView(spacer(10))
    val actions=row()
    if(cfgs.isNotEmpty())actions.addView(btn("کپی کانفیگ",true){copyText(cfgs.joinToString("\n"),"config")}.apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f)})
-   actions.addView(btn("اشتراک"){shareText(p.text+"\nhttps://t.me/CipherConf/${p.id}")}.apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(6),0,0,0)}})
+   actions.addView(btn("اشتراک"){shareText(p.text+"\nhttps://t.me/$currentChannel/${p.id}")}.apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(6),0,0,0)}})
    c.addView(actions)
    content.addView(c)
   }
@@ -404,8 +410,49 @@ class MainActivity: AppCompatActivity(){
    }catch(e:Exception){main.post{dlg.dismiss();if(fallbackUrl!=null){toast("دانلود مستقیم نشد؛ در تلگرام باز می‌شود");try{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(fallbackUrl)))}catch(_:Exception){}}else toast("دانلود نشد: ${e.message}")}}}
  }
  private fun downloadDoc(d:DocFile){
+  if(!currentChannel.equals("CipherConf",true)){
+   toast("دانلود مستقیم سند فقط برای CipherConf است؛ در تلگرام باز می‌شود")
+   try{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(d.url)))}catch(e:Exception){toast("باز نشد")}
+   return
+  }
   val url="https://$workerHost/doc?mid=${d.msgId}&name="+URLEncoder.encode(d.name,"UTF-8")
   downloadMedia(url,d.msgId,d.name.substringAfterLast(".","bin"),d.name,d.url)
+ }
+ private fun saveChannels(){prefs.edit().putString("channelsList",JSONArray(channels).toString()).putString("currentChannel",currentChannel).apply()}
+ private fun openChannel(ch:String){
+  currentChannel=ch;saveChannels();posts=emptyList();loadCache();tab="posts";render()
+  setStatus("در حال لود پست‌های @$ch…",false)
+  exec.execute{loadPosts()}
+ }
+ private fun renderChannels(){
+  content.addView(tv("کانال‌ها",20f,Color.WHITE,true));content.addView(spacer(4))
+  content.addView(tv("آیدی کانال عمومی را اضافه کن؛ روی هر کانال بزن تا پست‌هایش لود شود.",13f,Color.parseColor("#A9C2E8")));content.addView(spacer(10))
+  val addRow=row()
+  val input=EditText(this).apply{hint="@username";setTextColor(Color.WHITE);setHintTextColor(Color.parseColor("#7C93B8"));background=bg(Color.parseColor("#0A1B3D"),14,Color.parseColor("#1D3E73"));setPadding(dp(12),dp(8),dp(12),dp(8));maxLines=1;layoutParams=LinearLayout.LayoutParams(0,dp(48),1f);textDirection=View.TEXT_DIRECTION_LTR}
+  addRow.addView(input)
+  addRow.addView(btn("افزودن کانال",true){
+   var v=input.text.toString().trim()
+   v=v.removePrefix("https://t.me/").removePrefix("http://t.me/").removePrefix("t.me/").removePrefix("@").substringBefore("/").substringBefore("?")
+   if(!v.matches(Regex("[A-Za-z][A-Za-z0-9_]{4,31}")))toast("آیدی کانال معتبر نیست")
+   else if(channels.any{it.equals(v,true)})toast("این کانال قبلاً هست")
+   else{channels.add(v);channels.sortWith(compareBy({!it.equals("CipherConf",true)},{it.lowercase()}));saveChannels();toast("@$v اضافه شد");openChannel(v)}
+  }.apply{layoutParams=LinearLayout.LayoutParams(-2,-2).apply{setMargins(dp(8),0,0,0)}})
+  content.addView(addRow);content.addView(spacer(12))
+  channels.forEach{ch->
+   val isDefault=ch.equals("CipherConf",true);val active=ch.equals(currentChannel,true)
+   val c=card().apply{setPadding(dp(12),dp(10),dp(12),dp(10));isClickable=true;setOnClickListener{openChannel(ch)}}
+   val r=row()
+   r.addView(icon(R.drawable.ic_channels,24,Color.parseColor("#38BDF8")))
+   val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(10),0,dp(8),0)}}
+   box.addView(tv("@$ch",16f,Color.WHITE,true).apply{maxLines=1;textDirection=View.TEXT_DIRECTION_LTR})
+   box.addView(tv(when{isDefault&&active->"کانال پیش‌فرض  •  فعال";isDefault->"کانال پیش‌فرض";active->"فعال";else->"برای دیدن پست‌ها بزن"},12f,Color.parseColor("#8FA8CC")))
+   r.addView(box)
+   r.addView(btn(if(active)"فعال" else "مشاهده",active){openChannel(ch)}.apply{textSize=13f;minHeight=dp(38)})
+   if(!isDefault)r.addView(btn("حذف"){
+    channels.remove(ch);if(currentChannel.equals(ch,true))currentChannel="CipherConf";saveChannels();render();toast("حذف شد")
+   }.apply{textSize=13f;minHeight=dp(38);layoutParams=LinearLayout.LayoutParams(-2,-2).apply{setMargins(dp(6),0,0,0)}})
+   c.addView(r);content.addView(c)
+  }
  }
  // ---------- DNS tab ----------
  private fun saveResolvers(){prefs.edit().putStringSet("resolvers",resolvers.toSet()).apply()}
@@ -468,6 +515,6 @@ class MainActivity: AppCompatActivity(){
   c.addView(spacer(8))
   c.addView(btn("بازنشانی DNSهای پیش‌فرض"){resolvers=defaults.toMutableList();saveResolvers();render();startFlow()})
   content.addView(c)
-  val about=card();about.addView(tv("درباره CipherConf",16f,Color.WHITE,true));about.addView(tv("نسخه 1.0.2 تست\nپست‌های کانال @CipherConf بعد از تست و انتخاب DNS لود می‌شوند. درخواست‌های برنامه با همان resolver انتخابی resolve می‌شوند؛ اگر جواب ندهد، صادقانه گفته می‌شود و DNS سیستم جایگزین می‌شود.",14f,Color.parseColor("#C7D8F5")));content.addView(about)
+  val about=card();about.addView(tv("درباره CipherConf",16f,Color.WHITE,true));about.addView(tv("نسخه 1.1.0 تست\nپست‌های کانال @CipherConf بعد از تست و انتخاب DNS لود می‌شوند. درخواست‌های برنامه با همان resolver انتخابی resolve می‌شوند؛ اگر جواب ندهد، صادقانه گفته می‌شود و DNS سیستم جایگزین می‌شود.",14f,Color.parseColor("#C7D8F5")));content.addView(about)
  }
 }
