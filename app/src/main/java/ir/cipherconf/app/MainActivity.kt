@@ -218,7 +218,7 @@ class MainActivity: AppCompatActivity(){
   return out.reversed()
  }
  private fun configs(text:String)=Regex("""(vless|vmess|trojan|ss|hysteria2|tuic)://[^\s"'<>]+""").findAll(text).map{it.value.trimEnd(')',']','.',',')}.distinct().toList()
- private fun copyText(t:String,label:String){(getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(label,t));toast("کپی شد")}
+ private fun copyText(t:String,label:String){(getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(label,t));toast("کپی شد")}
  private fun shareText(t:String){startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply{type="text/plain";putExtra(Intent.EXTRA_TEXT,t)},"اشتراک‌گذاری"))}
 
  private fun renderPosts(){
