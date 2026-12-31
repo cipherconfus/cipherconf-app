@@ -38,6 +38,10 @@ class MainActivity: AppCompatActivity(){
  private var query=""
  private lateinit var content:LinearLayout
  private lateinit var statusText:TextView
+ private lateinit var serverText:TextView
+ private lateinit var latencyText:TextView
+ private lateinit var badgeText:TextView
+ private lateinit var dotView:View
  private lateinit var navRow:LinearLayout
  private val exec=Executors.newCachedThreadPool()
  private val main=Handler(Looper.getMainLooper())
@@ -60,34 +64,73 @@ class MainActivity: AppCompatActivity(){
  private fun row():LinearLayout=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
  private fun spacer(h:Int)=View(this).apply{layoutParams=LinearLayout.LayoutParams(-1,dp(h))}
 
+ private fun icon(res:Int,size:Int=22,tint:Int=Color.WHITE)=ImageView(this).apply{setImageResource(res);setColorFilter(tint);layoutParams=LinearLayout.LayoutParams(dp(size),dp(size))}
+ private fun setStatus(title:String,connected:Boolean){
+  if(!::statusText.isInitialized)return
+  statusText.text=title
+  badgeText.text=if(connected)"✓ متصل" else "در حال اتصال"
+  badgeText.setTextColor(Color.parseColor(if(connected)"#4ADE80" else "#FACC15"))
+  dotView.background=bg(Color.parseColor(if(connected)"#22C55E" else "#FACC15"),10)
+  serverText.text=selected?.replace("https://","")?.substringBefore("/")?:"—"
+  latencyText.text=if(selectedLatency!=null)"${selectedLatency}ms" else "—"
+ }
  private fun buildUi(){
-  val root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setBackgroundColor(Color.parseColor("#050B1E"));setPadding(dp(14),dp(14),dp(14),dp(8))}
+  val root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=gradBg(Color.parseColor("#071633"),Color.parseColor("#04091C"),0);setPadding(dp(14),dp(12),dp(14),dp(8))}
   val head=row()
-  val titleBox=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;layoutParams=LinearLayout.LayoutParams(0,-2,1f)}
-  titleBox.addView(tv("CipherConf",22f,Color.WHITE,true))
+  val logo=LinearLayout(this).apply{gravity=Gravity.CENTER;background=gradBg(Color.parseColor("#0EA5E9"),Color.parseColor("#7C3AED"),14);layoutParams=LinearLayout.LayoutParams(dp(48),dp(48))}
+  logo.addView(icon(R.drawable.ic_shield,28));head.addView(logo)
+  val titleBox=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(10),0,dp(6),0)}}
+  titleBox.addView(tv("CipherConf",23f,Color.WHITE,true))
   titleBox.addView(tv("کانال تلگرام | کانفیگ و DNS",12f,Color.parseColor("#93C5FD")))
   head.addView(titleBox)
-  fun iconBtn(t:String,click:()->Unit)=btn(t){click()}.apply{layoutParams=LinearLayout.LayoutParams(dp(44),dp(44)).apply{setMargins(dp(6),0,0,0)};background=bg(Color.parseColor("#12264D"),22,Color.parseColor("#24508F"));setPadding(0,0,0,0);textSize=17f}
-  head.addView(iconBtn("⌕"){tab="posts";render()})
-  head.addView(iconBtn("↻"){startFlow()})
-  root.addView(head);root.addView(spacer(10))
-  val statusCard=card()
-  statusText=tv("در حال تست DNS…",16f,Color.WHITE,true)
-  statusCard.addView(statusText)
-  statusCard.addView(tv("اول سریع‌ترین resolver انتخاب می‌شود، بعد پست‌های کانال لود می‌شوند.",12f,Color.parseColor("#A9C2E8")))
-  root.addView(statusCard)
+  fun circle(res:Int,click:()->Unit)=LinearLayout(this).apply{gravity=Gravity.CENTER;background=bg(Color.parseColor("#0D2148"),22,Color.parseColor("#24508F"));layoutParams=LinearLayout.LayoutParams(dp(42),dp(42)).apply{setMargins(dp(5),0,0,0)};isClickable=true;setOnClickListener{click()};addView(icon(res,20))}
+  head.addView(circle(R.drawable.ic_search){tab="posts";render()})
+  head.addView(circle(R.drawable.ic_bell){toast("اعلان جدیدی نیست")})
+  head.addView(circle(R.drawable.ic_refresh){startFlow()})
+  root.addView(head);root.addView(spacer(12))
+  // Big glass DNS status card (mockup)
+  val sc=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=gradBg(Color.parseColor("#0B2A5E"),Color.parseColor("#071633"),22);setPadding(dp(16),dp(14),dp(16),dp(14));layoutParams=LinearLayout.LayoutParams(-1,-2).apply{setMargins(0,0,0,dp(12))}}
+  val top=row()
+  dotView=View(this).apply{layoutParams=LinearLayout.LayoutParams(dp(14),dp(14));background=bg(Color.parseColor("#FACC15"),7)}
+  top.addView(dotView)
+  statusText=tv("در حال تست DNS…",19f,Color.WHITE,true).apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(8),0,dp(8),0)}}
+  top.addView(statusText)
+  badgeText=tv("در حال اتصال",12f,Color.parseColor("#FACC15"),true).apply{background=bg(Color.parseColor("#123524"),12);setPadding(dp(10),dp(4),dp(10),dp(4))}
+  top.addView(badgeText);sc.addView(top);sc.addView(spacer(12))
+  val inner=row()
+  fun innerBox(iconRes:Int,label:String,value:TextView,sub:String):LinearLayout{
+   val b=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=bg(Color.parseColor("#0A2149"),16,Color.parseColor("#1E4A8A"));setPadding(dp(12),dp(10),dp(12),dp(10));layoutParams=LinearLayout.LayoutParams(0,-2,1f)}
+   val r=row();r.addView(icon(iconRes,20,Color.parseColor("#38BDF8")))
+   r.addView(tv(label,12f,Color.parseColor("#93C5FD")).apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(6),0,0,0)}})
+   b.addView(r);b.addView(spacer(4));b.addView(value);b.addView(tv(sub,12f,Color.parseColor("#A9C2E8")));return b
+  }
+  serverText=tv("—",20f,Color.WHITE,true).apply{textDirection=View.TEXT_DIRECTION_LTR}
+  latencyText=tv("—",20f,Color.WHITE,true).apply{textDirection=View.TEXT_DIRECTION_LTR}
+  inner.addView(innerBox(R.drawable.ic_globe,"سریع‌ترین سرور",serverText,"resolver فعال"))
+  inner.addView(View(this).apply{layoutParams=LinearLayout.LayoutParams(dp(10),1)})
+  inner.addView(innerBox(R.drawable.ic_speed,"تأخیر",latencyText,"عالی"))
+  sc.addView(inner);sc.addView(spacer(12))
+  val bottom=row()
+  bottom.addView(icon(R.drawable.ic_shield,18,Color.parseColor("#38BDF8")))
+  bottom.addView(tv("DNS رمزنگاری‌شده و امن",13f,Color.parseColor("#C7D8F5")).apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(6),0,dp(6),0)}})
+  bottom.addView(btn("تست سرعت"){startFlow()})
+  sc.addView(bottom);root.addView(sc)
   val scroll=ScrollView(this).apply{layoutParams=LinearLayout.LayoutParams(-1,0,1f);isFillViewport=true}
   content=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
   scroll.addView(content);root.addView(scroll)
-  navRow=row().apply{background=bg(Color.parseColor("#0A1B3D"),20,Color.parseColor("#1D3E73"));setPadding(dp(6),dp(6),dp(6),dp(6))}
+  navRow=row().apply{background=bg(Color.parseColor("#0A1B3D"),22,Color.parseColor("#1D3E73"));setPadding(dp(6),dp(6),dp(6),dp(6))}
   root.addView(navRow)
   setContentView(root)
   render()
  }
  private fun renderNav(){
   navRow.removeAllViews()
-  listOf("posts" to "پست‌ها","dns" to "DNS","downloads" to "دانلودها","settings" to "تنظیمات").forEach{(k,label)->
-   val b=btn(label,tab==k){tab=k;render()};b.textSize=13f;b.maxLines=1;b.layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(3),0,dp(3),0)};navRow.addView(b)
+  listOf(Triple("posts","پست‌ها",R.drawable.ic_posts),Triple("dns","DNS",R.drawable.ic_globe),Triple("downloads","دانلودها",R.drawable.ic_download),Triple("settings","تنظیمات",R.drawable.ic_settings)).forEach{(k,label,res)->
+   val active=tab==k
+   val item=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;isClickable=true;setPadding(0,dp(6),0,dp(6));background=if(active)gradBg(Color.parseColor("#0EA5E9"),Color.parseColor("#2563EB"),16) else bg(Color.TRANSPARENT,16);layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(3),0,dp(3),0)};setOnClickListener{tab=k;render()}}
+   item.addView(icon(res,20,if(active)Color.WHITE else Color.parseColor("#93C5FD")))
+   item.addView(tv(label,12f,if(active)Color.WHITE else Color.parseColor("#93C5FD"),active).apply{maxLines=1;gravity=Gravity.CENTER})
+   navRow.addView(item)
   }
  }
  private fun render(){renderNav();content.removeAllViews();when(tab){"posts"->renderPosts();"dns"->renderDns();"downloads"->renderDownloads();else->renderSettings()}}
@@ -164,7 +207,7 @@ class MainActivity: AppCompatActivity(){
    "https://$workerHost/media?u="+URLEncoder.encode(url,"UTF-8") else url
  }
  private fun startFlow(){
-  statusText.text="در حال تست DNSها…"
+  setStatus("در حال تست DNS…",false)
   exec.execute{
    val list=resolvers.toList()
    val futures=list.map{e->exec.submit<ResolverResult>{testResolver(e)}}
@@ -176,7 +219,7 @@ class MainActivity: AppCompatActivity(){
    else selectedLatency=results[selected]?.latency
    prefs.edit().putString("selected",selected).apply()
    main.post{
-    statusText.text=if(selected!=null)"DNS تست شد؛ در حال لود پست‌ها…\nسرور: $selected   •   تأخیر: ${selectedLatency?:-1}ms" else "هیچ DNS پاسخ معتبر نداد؛ تلاش با DNS سیستم…"
+    setStatus(if(selected!=null)"در حال لود پست‌ها…" else "تلاش با DNS سیستم…",false)
     render()
    }
    loadPosts()
@@ -204,14 +247,14 @@ class MainActivity: AppCompatActivity(){
      if(entry!=null){selected=entry;selectedLatency=results[entry]?.latency;prefs.edit().putString("selected",entry).apply()}
      val via=if(url==feedUrl)"از مسیر امن CipherConf" else "مستقیم از تلگرام"
      main.post{
-      statusText.text="اتصال DNS متصل است\nسرور: ${entry?:"DNS سیستم"}   •   تأخیر: ${selectedLatency?:-1}ms\nپست‌ها $via لود شدند."
+      setStatus("اتصال DNS متصل است",true)
       toast("${parsed.size} پست لود شد");render()
      }
      return
     }
    }catch(e:Exception){lastErr="${entry?:"سیستم"}: ${e.message}"}
   }
-  main.post{statusText.text="لود پست‌ها نشد؛ DNS دیگری از تب DNS اضافه یا ایمپورت کن.";toast("لود پست‌ها نشد: $lastErr");render()}
+  main.post{setStatus("اتصال برقرار نشد",false);toast("لود پست‌ها نشد: $lastErr");render()}
  }
  private fun decodeEntities(s:String):String{
   var t=s.replace(Regex("<br\\s*/?>"),"\n").replace(Regex("<[^>]+>"),"")
@@ -259,6 +302,10 @@ class MainActivity: AppCompatActivity(){
  private fun shareText(t:String){startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply{type="text/plain";putExtra(Intent.EXTRA_TEXT,t)},"اشتراک‌گذاری"))}
 
  private fun renderPosts(){
+  val headRow=row()
+  headRow.addView(tv("پست‌های اخیر کانال",19f,Color.WHITE,true).apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f)})
+  headRow.addView(tv("@CipherConf",13f,Color.parseColor("#7DD3FC"),true).apply{background=bg(Color.parseColor("#0D2148"),12,Color.parseColor("#24508F"));setPadding(dp(12),dp(6),dp(12),dp(6));textDirection=View.TEXT_DIRECTION_LTR;isClickable=true;setOnClickListener{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://t.me/CipherConf")))}})
+  content.addView(headRow);content.addView(spacer(10))
   val search=EditText(this).apply{hint="جستجو در پست‌ها…";setText(query);setTextColor(Color.WHITE);setHintTextColor(Color.parseColor("#7C93B8"));background=bg(Color.parseColor("#0A1B3D"),14,Color.parseColor("#1D3E73"));setPadding(dp(14),dp(10),dp(14),dp(10))}
   search.addTextChangedListener(object:TextWatcher{override fun afterTextChanged(s:Editable?){query=s?.toString()?:"";renderPostList()};override fun beforeTextChanged(s:CharSequence?,a:Int,b:Int,c:Int){};override fun onTextChanged(s:CharSequence?,a:Int,b:Int,c:Int){}})
   content.addView(search);content.addView(spacer(8))
@@ -269,7 +316,7 @@ class MainActivity: AppCompatActivity(){
  }
  private fun renderPostList(){
   // remove old post cards (keep search+buttons = first 4 views)
-  while(content.childCount>4)content.removeViewAt(content.childCount-1)
+  while(content.childCount>6)content.removeViewAt(content.childCount-1)
   val list=posts.filter{query.isBlank()||it.text.contains(query,true)}
   if(list.isEmpty()){content.addView(tv(if(posts.isEmpty())"هنوز پستی لود نشده؛ اول DNS تست می‌شود." else "نتیجه‌ای پیدا نشد.",14f,Color.parseColor("#A9C2E8")));return}
   list.forEach{p->
@@ -295,6 +342,12 @@ class MainActivity: AppCompatActivity(){
    c.addView(actions)
    content.addView(c)
   }
+  val txt=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=bg(Color.parseColor("#071633"),18,Color.parseColor("#24508F"));setPadding(dp(16),dp(14),dp(16),dp(14));layoutParams=LinearLayout.LayoutParams(-1,-2).apply{setMargins(0,dp(2),0,dp(12))}}
+  val tr=row();tr.addView(icon(R.drawable.ic_file,24,Color.parseColor("#38BDF8")))
+  val tb=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(10),0,dp(10),0)}}
+  tb.addView(tv("ایمپورت سرور از فایل TXT",16f,Color.WHITE,true))
+  tb.addView(tv("فایل txt را انتخاب کنید تا سرورها اضافه شوند",12f,Color.parseColor("#A9C2E8")))
+  tr.addView(tb);tr.addView(btn("انتخاب فایل",true){pickTxt()});txt.addView(tr);content.addView(txt)
  }
  private fun loadImage(url:String,img:ImageView){exec.execute{try{client().newCall(Request.Builder().url(url).build()).execute().use{r->val bytes=r.body?.bytes();if(bytes!=null){val bmp=BitmapFactory.decodeByteArray(bytes,0,bytes.size);main.post{img.setImageBitmap(bmp)}}}}catch(e:Exception){}}}
  private fun downloadMedia(url:String,p:Post){
@@ -338,7 +391,7 @@ class MainActivity: AppCompatActivity(){
    box.addView(tv(when{res==null->"تست نشده";res.latency!=null->"تأخیر ${res.latency}ms";else->"پاسخ نداد: ${res.error}"},13f,if(res?.latency!=null)Color.parseColor("#4ADE80") else Color.parseColor("#FCA5A5")))
    if(entry==selected)box.addView(tv("سرور فعال",12f,Color.parseColor("#7DD3FC"),true))
    top.addView(box)
-   top.addView(btn(if(entry==selected)"فعال" else "انتخاب",entry==selected){selected=entry;selectedLatency=results[entry]?.latency;prefs.edit().putString("selected",entry).putBoolean("autoFastest",false).apply();statusText.text="سرور دستی انتخاب شد: $entry";render();exec.execute{loadPosts()}})
+   top.addView(btn(if(entry==selected)"فعال" else "انتخاب",entry==selected){selected=entry;selectedLatency=results[entry]?.latency;prefs.edit().putString("selected",entry).putBoolean("autoFastest",false).apply();setStatus("در حال لود پست‌ها…",false);render();exec.execute{loadPosts()}})
    top.addView(btn("حذف"){resolvers.remove(entry);if(selected==entry)selected=null;saveResolvers();render()}.apply{layoutParams=LinearLayout.LayoutParams(-2,-2).apply{setMargins(dp(6),0,0,0)}})
    c.addView(top);content.addView(c)
   }
