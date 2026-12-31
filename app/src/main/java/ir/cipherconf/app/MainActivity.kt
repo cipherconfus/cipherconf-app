@@ -39,6 +39,8 @@ class MainActivity: AppCompatActivity(){
  private var posts=listOf<Post>()
  private var tab="posts"
  private var query=""
+ private var dnsQuery=""
+ @Volatile private var testCancelled=false
  private lateinit var content:LinearLayout
  private lateinit var statusText:TextView
  private lateinit var serverText:TextView
@@ -225,7 +227,8 @@ class MainActivity: AppCompatActivity(){
  private fun startFlow(){
   setStatus("در حال تست DNS…",false)
   exec.execute{
-   val list=resolvers.toList()
+   val prio=(defaults+listOfNotNull(selected)+(prefs.getString("topResolvers","")?:"").split(",").filter{it.isNotEmpty()}).distinct().filter{resolvers.contains(it)}
+   val list=(prio+resolvers).distinct().take(32)
    val futures=list.map{e->exec.submit<ResolverResult>{testResolver(e)}}
    val res=futures.map{try{it.get(6,TimeUnit.SECONDS)}catch(e:Exception){ResolverResult("?",null,"timeout")}}.filter{it.entry!="?"}
    results=res.associateBy{it.entry}
@@ -541,23 +544,104 @@ class MainActivity: AppCompatActivity(){
  }
  // ---------- DNS tab ----------
  private fun saveResolvers(){prefs.edit().putStringSet("resolvers",resolvers.toSet()).apply()}
+ private fun readyLists()=listOf(1 to 1580,2 to 1581,3 to 1582,4 to 1583,5 to 1584,6 to 1585)
+ private fun fetchText(url:String):String{
+  for(entry in listOf(selected,null)){
+   try{client(entry).newCall(Request.Builder().url(url).build()).execute().use{r->if(r.isSuccessful)return r.body?.string()?:""}}catch(e:Exception){}
+  }
+  throw IOException("دانلود لیست نشد")
+ }
+ private fun applyReady(parts:List<Int>){
+  val progress=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{max=parts.size}
+  val dlg=android.app.AlertDialog.Builder(this).setTitle("اعمال لیست DNS").setMessage("در حال دریافت…").setView(progress).setCancelable(false).create();dlg.show()
+  exec.execute{
+   var addedTotal=0;var validTotal=0;var done=0
+   try{
+    val existing=resolvers.toHashSet()
+    for(n in parts){
+     val mid=1579+n
+     val text=fetchText("https://$workerHost/doc?mid=$mid&name=part_$n.txt")
+     val valid=text.lines().map{it.trim().trim(',',';')}.filter{validEntry(it)}.distinct()
+     validTotal+=valid.size
+     val added=valid.filter{existing.add(it)}
+     resolvers.addAll(added);addedTotal+=added.size;done++
+     val applied=(prefs.getStringSet("appliedLists",emptySet())?:emptySet()).toMutableSet();applied.add(n.toString())
+     prefs.edit().putStringSet("appliedLists",applied).apply()
+     main.post{progress.progress=done;dlg.setMessage("part_$n.txt اعمال شد؛ تا اینجا $addedTotal سرور جدید")}
+    }
+    saveResolvers()
+    main.post{dlg.dismiss();toast("$addedTotal DNS جدید اضافه شد؛ مجموع سرورها ${resolvers.size}");render()}
+   }catch(e:Exception){saveResolvers();main.post{dlg.dismiss();toast("اعمال کامل نشد: ${e.message}؛ $addedTotal سرور اضافه شده بود");render()}}
+  }
+ }
+ private fun testAllResolvers(){
+  testCancelled=false
+  val all=resolvers.toList()
+  val progress=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{max=all.size}
+  val dlg=android.app.AlertDialog.Builder(this).setTitle("تست همه سرورها").setMessage("۰ از ${all.size}").setView(progress).setCancelable(true).setNegativeButton("لغو"){_,_->testCancelled=true}.create();dlg.show()
+  exec.execute{
+   val pool=Executors.newFixedThreadPool(96)
+   val found=mutableListOf<ResolverResult>();var done=0
+   try{
+    for(batch in all.chunked(96)){
+     if(testCancelled)break
+     val futs=batch.map{e->pool.submit<ResolverResult>{testResolver(e)}}
+     for(f in futs){try{val r=f.get(5,TimeUnit.SECONDS);if(r.latency!=null)found.add(r)}catch(e:Exception){};done++}
+     val d=done;val fnd=found.size
+     main.post{progress.progress=d;dlg.setMessage("$d از ${all.size} تست شد؛ $fnd سرور پاسخ داد")}
+    }
+   }finally{pool.shutdownNow()}
+   val sorted=found.sortedBy{it.latency}
+   results=(results+sorted.associateBy{it.entry}).entries.sortedBy{it.value.latency?:Long.MAX_VALUE}.take(200).associate{it.key to it.value}
+   if(sorted.isNotEmpty()){
+    prefs.edit().putString("topResolvers",sorted.take(24).joinToString(","){it.entry}).apply()
+    if(prefs.getBoolean("autoFastest",true)){selected=sorted[0].entry;selectedLatency=sorted[0].latency;prefs.edit().putString("selected",selected).apply()}
+   }
+   main.post{dlg.dismiss();toast(if(sorted.isEmpty())"هیچ سروری پاسخ نداد" else "سریع‌ترین: ${sorted[0].entry} با ${sorted[0].latency}ms");setStatus(if(selected!=null)"اتصال DNS متصل است" else "DNS وصل نشد",selected!=null);render()}
+  }
+ }
  private fun renderDns(){
   content.addView(tv("سرورهای DNS",17f,Color.WHITE,true));content.addView(spacer(4))
-  content.addView(tv("تست همه یا انتخاب دستی؛ فایل txt: هر خط یک DNS",13f,Color.parseColor("#A9C2E8")).apply{maxLines=1;ellipsize=TextUtils.TruncateAt.END});content.addView(spacer(10))
+  content.addView(tv("مجموع ${resolvers.size} سرور؛ تست همه یا انتخاب دستی",13f,Color.parseColor("#A9C2E8")).apply{maxLines=1;ellipsize=TextUtils.TruncateAt.END});content.addView(spacer(10))
+  // Ready lists
+  val rc=card()
+  rc.addView(tv("لیست‌های DNS آماده",15f,Color.WHITE,true))
+  rc.addView(tv("شش فایل کانال؛ دانلود یا اعمال مستقیم داخل برنامه",12f,Color.parseColor("#A9C2E8")))
+  rc.addView(spacer(6))
+  val applied=prefs.getStringSet("appliedLists",emptySet())?:emptySet()
+  readyLists().forEach{(n,mid)->
+   val r=row()
+   val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;layoutParams=LinearLayout.LayoutParams(0,-2,1f)}
+   box.addView(tv("part_$n.txt",14f,Color.WHITE,true).apply{textDirection=View.TEXT_DIRECTION_LTR})
+   box.addView(tv(if(applied.contains(n.toString()))"اعمال شده" else "حدود ۱۲۷۲ سرور",11f,if(applied.contains(n.toString()))Color.parseColor("#4ADE80") else Color.parseColor("#A9C2E8")))
+   r.addView(box)
+   r.addView(btn("دانلود"){downloadMedia("https://$workerHost/doc?mid=$mid&name=part_$n.txt",mid.toString(),"txt","part_$n.txt")}.apply{minHeight=dp(32);setPadding(dp(10),dp(2),dp(10),dp(2))})
+   r.addView(btn("اعمال",true){applyReady(listOf(n))}.apply{minHeight=dp(32);setPadding(dp(10),dp(2),dp(10),dp(2));layoutParams=LinearLayout.LayoutParams(-2,-2).apply{setMargins(dp(6),0,0,0)}})
+   rc.addView(r);rc.addView(spacer(6))
+  }
+  rc.addView(btn("اعمال همه (۷۶۲۹ سرور)",true){applyReady(listOf(1,2,3,4,5,6))})
+  content.addView(rc)
   val r=row()
-  r.addView(btn("تست همه",true){startFlow()}.apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f)})
+  r.addView(btn("تست همه (${resolvers.size})",true){testAllResolvers()}.apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f)})
   r.addView(btn("ایمپورت txt"){pickTxt()}.apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(8),0,0,0)}})
   content.addView(r);content.addView(spacer(10))
   val addRow=row()
   val input=EditText(this).apply{hint="DNS جدید: 1.1.1.1";setTextColor(Color.WHITE);setHintTextColor(Color.parseColor("#7C93B8"));background=bg(Color.parseColor("#0A1B3D"),14,Color.parseColor("#1D3E73"));setPadding(dp(12),dp(8),dp(12),dp(8));maxLines=1;layoutParams=LinearLayout.LayoutParams(0,dp(46),1f);textDirection=View.TEXT_DIRECTION_LTR}
   addRow.addView(input)
   addRow.addView(btn("افزودن",true){val v=input.text.toString().trim();if(!validEntry(v))toast("DNS معتبر نیست")else if(resolvers.contains(v))toast("قبلاً هست")else{resolvers.add(v);saveResolvers();render();toast("اضافه شد")}}.apply{layoutParams=LinearLayout.LayoutParams(-2,-2).apply{setMargins(dp(8),0,0,0)}})
-  content.addView(addRow);content.addView(spacer(12))
-  resolvers.forEach{entry->
-   val c=card().apply{setPadding(dp(12),dp(10),dp(12),dp(10))}
+  content.addView(addRow);content.addView(spacer(10))
+  val search=EditText(this).apply{hint="جستجوی سرور…";setText(dnsQuery);setTextColor(Color.WHITE);setHintTextColor(Color.parseColor("#7C93B8"));background=bg(Color.parseColor("#0A1B3D"),14,Color.parseColor("#1D3E73"));setPadding(dp(12),dp(8),dp(12),dp(8));maxLines=1;textDirection=View.TEXT_DIRECTION_LTR}
+  search.addTextChangedListener(object:TextWatcher{override fun afterTextChanged(s:Editable?){val q=s?.toString()?:"";if(q!=dnsQuery){dnsQuery=q;render();searchInput?.let{it.requestFocus();it.setSelection(it.text.length)}}};override fun beforeTextChanged(s:CharSequence?,a:Int,b:Int,c:Int){};override fun onTextChanged(s:CharSequence?,a:Int,b:Int,c:Int){}})
+  searchInput=search
+  content.addView(search);content.addView(spacer(8))
+  val sorted=resolvers.sortedWith(compareBy({it!=selected},{results[it]?.latency?:Long.MAX_VALUE},{!defaults.contains(it)}))
+  val filtered=if(dnsQuery.isEmpty())sorted else sorted.filter{it.contains(dnsQuery,true)}
+  content.addView(tv("نمایش ${min(100,filtered.size)} از ${filtered.size} سرور",12f,Color.parseColor("#A9C2E8")));content.addView(spacer(6))
+  filtered.take(100).forEach{entry->
+   val c=card().apply{setPadding(dp(12),dp(8),dp(12),dp(8))}
    val res=results[entry];val top=row()
    val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;layoutParams=LinearLayout.LayoutParams(0,-2,1f)}
-   box.addView(tv(entry,15f,Color.WHITE,true).apply{maxLines=1;ellipsize=TextUtils.TruncateAt.MIDDLE;textDirection=View.TEXT_DIRECTION_LTR})
+   box.addView(tv(entry,14f,Color.WHITE,true).apply{maxLines=1;ellipsize=TextUtils.TruncateAt.MIDDLE;textDirection=View.TEXT_DIRECTION_LTR})
    box.addView(tv(when{entry==selected&&res?.latency!=null->"سرور فعال  •  ${res.latency}ms";res==null->"تست نشده";res.latency!=null->"${res.latency}ms";else->"پاسخ نداد"},12f,if(res?.latency!=null)Color.parseColor("#4ADE80") else Color.parseColor("#FCA5A5")))
    top.addView(box)
    top.addView(btn(if(entry==selected)"فعال" else "انتخاب",entry==selected){selected=entry;selectedLatency=results[entry]?.latency;prefs.edit().putString("selected",entry).putBoolean("autoFastest",false).apply();setStatus("در حال لود پست‌ها…",false);render();exec.execute{loadPosts()}}.apply{textSize=13f;minHeight=dp(34);setPadding(dp(12),dp(4),dp(12),dp(4))})
@@ -600,6 +684,6 @@ class MainActivity: AppCompatActivity(){
   c.addView(spacer(8))
   c.addView(btn("بازنشانی DNSهای پیش‌فرض"){resolvers=defaults.toMutableList();saveResolvers();render();startFlow()})
   content.addView(c)
-  val about=card();about.addView(tv("درباره CipherConf",16f,Color.WHITE,true));about.addView(tv("نسخه 1.1.1 تست\nپست‌های کانال @CipherConf بعد از تست و انتخاب DNS لود می‌شوند. درخواست‌های برنامه با همان resolver انتخابی resolve می‌شوند؛ اگر جواب ندهد، صادقانه گفته می‌شود و DNS سیستم جایگزین می‌شود.",14f,Color.parseColor("#C7D8F5")));content.addView(about)
+  val about=card();about.addView(tv("درباره CipherConf",16f,Color.WHITE,true));about.addView(tv("نسخه 1.1.2 تست\nپست‌های کانال @CipherConf بعد از تست و انتخاب DNS لود می‌شوند. درخواست‌های برنامه با همان resolver انتخابی resolve می‌شوند؛ اگر جواب ندهد، صادقانه گفته می‌شود و DNS سیستم جایگزین می‌شود.",14f,Color.parseColor("#C7D8F5")));content.addView(about)
  }
 }
