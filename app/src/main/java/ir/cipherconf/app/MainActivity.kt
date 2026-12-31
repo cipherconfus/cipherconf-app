@@ -765,6 +765,11 @@ class MainActivity: AppCompatActivity(){
   c.addView(spacer(8))
   c.addView(btn("بازنشانی DNSهای پیش‌فرض"){resolvers=defaults.toMutableList();saveResolvers();render();startFlow()})
   content.addView(c)
-  val about=card();about.addView(tv("درباره CipherConf",16f,Color.WHITE,true));about.addView(spacer(6));about.addView(tv("نسخه 1.2.3",13f,Color.parseColor("#7DD3FC"),true));about.addView(spacer(6));about.addView(tv("CipherConf اول سریع‌ترین DNS را پیدا می‌کند، بعد پست‌های کانال را لود می‌کند؛ حتی وقتی اینترنت محدود یا قطع شده باشد.\n\n• نیازی به ورود به اکانت تلگرام نیست\n• کانال‌های دلخواه را اضافه کن و پست‌هایشان را ببین\n• عکس، ویدیو و فایل پست‌ها را دانلود کن\n• هزاران سرور DNS آماده داخل برنامه هست و می‌توانی فایل txt هم وارد کنی\n\nکانال پیش‌فرض: @CipherConf",14f,Color.parseColor("#C7D8F5")).apply{setLineSpacing(dp(3).toFloat(),1.15f)});content.addView(about)
+  val about=card();about.addView(tv("درباره برنامه CipherConf",16f,Color.WHITE,true));about.addView(spacer(6));about.addView(tv("نسخه 1.2.4",13f,Color.parseColor("#7DD3FC"),true));about.addView(spacer(6));about.addView(tv("برنامه CipherConf اول سریع‌ترین DNS را پیدا می‌کند، بعد پست‌های کانال را لود می‌کند؛ حتی وقتی اینترنت محدود یا قطع شده باشد.\n\n• نیازی به ورود به اکانت تلگرام نیست\n• کانال‌های دلخواه را اضافه کن و پست‌هایشان را ببین\n• عکس، ویدیو و فایل پست‌ها را دانلود کن\n• هزاران سرور DNS آماده داخل برنامه هست و می‌توانی فایل txt هم وارد کنی",14f,Color.parseColor("#C7D8F5")).apply{setLineSpacing(dp(3).toFloat(),1.15f)});content.addView(about)
+  content.addView(spacer(14))
+  val tgRow=row().apply{gravity=Gravity.CENTER;isClickable=true;isFocusable=true;setPadding(dp(8),dp(8),dp(8),dp(8));setOnClickListener{try{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("tg://resolve?domain=CipherConf")))}catch(e:Exception){try{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://t.me/CipherConf")))}catch(e2:Exception){toast("تلگرام باز نشد")}}}}
+  tgRow.addView(icon(R.drawable.ic_telegram,24,Color.WHITE))
+  tgRow.addView(tv("t.me/cipherconf",16f,Color.WHITE,true).apply{setPadding(dp(8),0,0,0);textDirection=View.TEXT_DIRECTION_LTR})
+  content.addView(tgRow)
  }
 }
