@@ -128,29 +128,29 @@ class MainActivity: AppCompatActivity(){
   val top=row()
   dotView=View(this).apply{layoutParams=LinearLayout.LayoutParams(dp(14),dp(14));background=bg(Color.parseColor("#FACC15"),7)}
   top.addView(dotView)
-  statusText=tv("در حال تست DNS…",17f,Color.WHITE,true).apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(8),0,dp(8),0)}}
+  statusText=tv("در حال بررسی DNS…",17f,Color.WHITE,true).apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(8),0,dp(8),0)}}
   top.addView(statusText)
   badgeText=tv("در حال اتصال",12f,Color.parseColor("#FACC15"),true).apply{background=bg(Color.parseColor("#123524"),12);setPadding(dp(10),dp(4),dp(10),dp(4))}
   top.addView(badgeText);sc.addView(top);sc.addView(spacer(8))
   val inner=row()
   fun innerBox(iconRes:Int,label:String,value:TextView,sub:TextView):LinearLayout{
-   val b=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=glass(intArrayOf(Color.parseColor("#E6123266"),Color.parseColor("#D90A1F45"),Color.parseColor("#E605122B")),16,Color.parseColor("#407DD3FC"));elevation=dp(3).toFloat();setPadding(dp(10),dp(8),dp(10),dp(8));layoutParams=LinearLayout.LayoutParams(0,dp(86),1f)}
+   val b=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=glass(intArrayOf(Color.parseColor("#E6123266"),Color.parseColor("#D90A1F45"),Color.parseColor("#E605122B")),16,Color.parseColor("#407DD3FC"));elevation=dp(3).toFloat();setPadding(dp(10),dp(9),dp(10),dp(10));layoutParams=LinearLayout.LayoutParams(0,dp(106),1f)}
    val r=row();val chip=LinearLayout(this).apply{gravity=Gravity.CENTER;background=gradBg(Color.parseColor("#0369A1"),Color.parseColor("#1E40AF"),9);elevation=dp(6).toFloat();layoutParams=LinearLayout.LayoutParams(dp(28),dp(28))};chip.addView(icon(iconRes,16));r.addView(chip)
    r.addView(tv(label,12f,Color.parseColor("#93C5FD")).apply{maxLines=1;gravity=Gravity.CENTER_VERTICAL;textAlignment=View.TEXT_ALIGNMENT_VIEW_START;setPadding(0,0,dp(2),0);layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(0,0,dp(9),0)}})
    b.addView(r);b.addView(spacer(6));b.addView(value);b.addView(spacer(2));b.addView(sub);return b
   }
   serverText=tv("—",17f,Color.WHITE,true).apply{textDirection=View.TEXT_DIRECTION_LTR;maxLines=1;ellipsize=TextUtils.TruncateAt.END}
   latencyText=tv("—",17f,Color.WHITE,true).apply{textDirection=View.TEXT_DIRECTION_LTR;maxLines=1}
-  serverName=tv("resolver فعال",12f,Color.parseColor("#A9C2E8"))
+  serverName=tv("resolver فعال",12f,Color.parseColor("#A9C2E8")).apply{maxLines=1;setLineSpacing(0f,1.15f);includeFontPadding=true}
   inner.addView(innerBox(R.drawable.ic_globe,"سریع‌ترین سرور",serverText,serverName))
   inner.addView(View(this).apply{layoutParams=LinearLayout.LayoutParams(dp(10),1)})
-  latencyQuality=tv("—",12f,Color.parseColor("#4ADE80"),true)
+  latencyQuality=tv("—",12f,Color.parseColor("#4ADE80"),true).apply{maxLines=1;setLineSpacing(0f,1.15f);includeFontPadding=true}
   inner.addView(innerBox(R.drawable.ic_speed,"تأخیر",latencyText,latencyQuality))
   sc.addView(inner);sc.addView(spacer(8))
   val bottom=row()
   bottom.addView(icon(R.drawable.ic_shield,18,Color.parseColor("#38BDF8")))
   bottom.addView(tv("DNS رمزنگاری‌شده و امن",13f,Color.parseColor("#C7D8F5")).apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(6),0,dp(6),0)}})
-  bottom.addView(btn("تست سرعت"){startFlow()})
+  bottom.addView(btn("سنجش سرعت"){startFlow()})
   sc.addView(bottom);root.addView(sc)
   val scroll=ScrollView(this).apply{layoutParams=LinearLayout.LayoutParams(-1,0,1f);isFillViewport=true}
   content=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
@@ -244,7 +244,7 @@ class MainActivity: AppCompatActivity(){
    "https://$workerHost/media?u="+URLEncoder.encode(url,"UTF-8") else url
  }
  private fun startFlow(){
-  setStatus("در حال تست DNS…",false)
+  setStatus("در حال بررسی DNS…",false)
   exec.execute{
    val prio=(defaults+listOfNotNull(selected)+(prefs.getString("topResolvers","")?:"").split(",").filter{it.isNotEmpty()}).distinct().filter{resolvers.contains(it)}
    val list=(prio+resolvers).distinct().take(32)
@@ -367,7 +367,7 @@ class MainActivity: AppCompatActivity(){
   // remove old post cards (keep search+buttons = first 4 views)
   while(content.childCount>6)content.removeViewAt(content.childCount-1)
   val list=posts.filter{query.isBlank()||it.text.contains(query,true)}
-  if(list.isEmpty()){content.addView(tv(if(posts.isEmpty())"هنوز پستی لود نشده؛ اول DNS تست می‌شود." else "نتیجه‌ای پیدا نشد.",14f,Color.parseColor("#A9C2E8")));return}
+  if(list.isEmpty()){content.addView(tv(if(posts.isEmpty())"هنوز پستی لود نشده؛ اول DNS بررسی می‌شود." else "نتیجه‌ای پیدا نشد.",14f,Color.parseColor("#A9C2E8")));return}
   list.forEach{p->
    val c=card()
    c.addView(tv("@$currentChannel  •  پست ${p.id}",13f,Color.parseColor("#7DD3FC"),true))
@@ -659,7 +659,7 @@ class MainActivity: AppCompatActivity(){
   testCancelled=false
   val all=resolvers.toList()
   val progress=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{max=all.size}
-  val dlg=android.app.AlertDialog.Builder(this).setTitle("تست همه سرورها").setMessage("۰ از ${all.size}").setView(progress).setCancelable(true).setNegativeButton("لغو"){_,_->testCancelled=true}.create();dlg.show()
+  val dlg=android.app.AlertDialog.Builder(this).setTitle("بررسی همه سرورها").setMessage("۰ از ${all.size}").setView(progress).setCancelable(true).setNegativeButton("لغو"){_,_->testCancelled=true}.create();dlg.show()
   exec.execute{
    val pool=Executors.newFixedThreadPool(96)
    val found=mutableListOf<ResolverResult>();var done=0
@@ -669,7 +669,7 @@ class MainActivity: AppCompatActivity(){
      val futs=batch.map{e->pool.submit<ResolverResult>{testResolver(e)}}
      for(f in futs){try{val r=f.get(5,TimeUnit.SECONDS);if(r.latency!=null)found.add(r)}catch(e:Exception){};done++}
      val d=done;val fnd=found.size
-     main.post{progress.progress=d;dlg.setMessage("$d از ${all.size} تست شد؛ $fnd سرور پاسخ داد")}
+     main.post{progress.progress=d;dlg.setMessage("$d از ${all.size} بررسی شد؛ $fnd سرور پاسخ داد")}
     }
    }finally{pool.shutdownNow()}
    val sorted=found.sortedBy{it.latency}
@@ -683,7 +683,7 @@ class MainActivity: AppCompatActivity(){
  }
  private fun renderDns(){
   content.addView(tv("سرورهای DNS",17f,Color.WHITE,true));content.addView(spacer(4))
-  content.addView(tv("مجموع ${resolvers.size} سرور؛ تست همه یا انتخاب دستی",13f,Color.parseColor("#A9C2E8")).apply{maxLines=1;ellipsize=TextUtils.TruncateAt.END});content.addView(spacer(10))
+  content.addView(tv("مجموع ${resolvers.size} سرور؛ بررسی همه یا انتخاب دستی",13f,Color.parseColor("#A9C2E8")).apply{maxLines=1;ellipsize=TextUtils.TruncateAt.END});content.addView(spacer(10))
   // Ready lists
   val rc=card()
   rc.addView(tv("لیست‌های DNS آماده",15f,Color.WHITE,true))
@@ -703,7 +703,7 @@ class MainActivity: AppCompatActivity(){
   rc.addView(btn("اعمال همه (۷۶۲۹ سرور)",true){applyReady(listOf(1,2,3,4,5,6))})
   content.addView(rc)
   val r=row()
-  r.addView(btn("تست همه (${resolvers.size})",true){testAllResolvers()}.apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f)})
+  r.addView(btn("بررسی همه (${resolvers.size})",true){testAllResolvers()}.apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f)})
   r.addView(btn("ایمپورت txt"){pickTxt()}.apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(8),0,0,0)}})
   content.addView(r);content.addView(spacer(10))
   val addRow=row()
@@ -723,7 +723,7 @@ class MainActivity: AppCompatActivity(){
    val res=results[entry];val top=row()
    val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;layoutParams=LinearLayout.LayoutParams(0,-2,1f)}
    box.addView(tv(entry,14f,Color.WHITE,true).apply{maxLines=1;ellipsize=TextUtils.TruncateAt.MIDDLE;textDirection=View.TEXT_DIRECTION_LTR})
-   box.addView(tv(when{entry==selected&&res?.latency!=null->"سرور فعال  •  ${res.latency}ms";res==null->"تست نشده";res.latency!=null->"${res.latency}ms";else->"پاسخ نداد"},12f,if(res?.latency!=null)Color.parseColor("#4ADE80") else Color.parseColor("#FCA5A5")))
+   box.addView(tv(when{entry==selected&&res?.latency!=null->"سرور فعال  •  ${res.latency}ms";res==null->"بررسی نشده";res.latency!=null->"${res.latency}ms";else->"پاسخ نداد"},12f,if(res?.latency!=null)Color.parseColor("#4ADE80") else Color.parseColor("#FCA5A5")))
    top.addView(box)
    top.addView(btn(if(entry==selected)"فعال" else "انتخاب",entry==selected){selected=entry;selectedLatency=results[entry]?.latency;prefs.edit().putString("selected",entry).putBoolean("autoFastest",false).apply();setStatus("در حال لود پست‌ها…",false);render();exec.execute{loadPosts()}}.apply{textSize=13f;minHeight=dp(34);setPadding(dp(12),dp(4),dp(12),dp(4))})
    top.addView(btn("حذف"){resolvers.remove(entry);if(selected==entry)selected=null;saveResolvers();render()}.apply{textSize=13f;minHeight=dp(34);setPadding(dp(12),dp(4),dp(12),dp(4));layoutParams=LinearLayout.LayoutParams(-2,-2).apply{setMargins(dp(6),0,0,0)}})
@@ -765,6 +765,6 @@ class MainActivity: AppCompatActivity(){
   c.addView(spacer(8))
   c.addView(btn("بازنشانی DNSهای پیش‌فرض"){resolvers=defaults.toMutableList();saveResolvers();render();startFlow()})
   content.addView(c)
-  val about=card();about.addView(tv("درباره CipherConf",16f,Color.WHITE,true));about.addView(tv("نسخه 1.1.2 تست\nپست‌های کانال @CipherConf بعد از تست و انتخاب DNS لود می‌شوند. درخواست‌های برنامه با همان resolver انتخابی resolve می‌شوند؛ اگر جواب ندهد، صادقانه گفته می‌شود و DNS سیستم جایگزین می‌شود.",14f,Color.parseColor("#C7D8F5")));content.addView(about)
+  val about=card();about.addView(tv("درباره CipherConf",16f,Color.WHITE,true));about.addView(spacer(6));about.addView(tv("نسخه 1.2.3",13f,Color.parseColor("#7DD3FC"),true));about.addView(spacer(6));about.addView(tv("CipherConf اول سریع‌ترین DNS را پیدا می‌کند، بعد پست‌های کانال را لود می‌کند؛ حتی وقتی اینترنت محدود یا قطع شده باشد.\n\n• نیازی به ورود به اکانت تلگرام نیست\n• کانال‌های دلخواه را اضافه کن و پست‌هایشان را ببین\n• عکس، ویدیو و فایل پست‌ها را دانلود کن\n• هزاران سرور DNS آماده داخل برنامه هست و می‌توانی فایل txt هم وارد کنی\n\nکانال پیش‌فرض: @CipherConf",14f,Color.parseColor("#C7D8F5")).apply{setLineSpacing(dp(3).toFloat(),1.15f)});content.addView(about)
  }
 }
