@@ -69,7 +69,10 @@ class MainActivity: AppCompatActivity(){
   startFlow()
  }
  private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
- private fun shade(c:Int,f:Float):Int{val a=Color.alpha(c);fun ch(v:Int)=if(f>=0)(v+(255-v)*f).toInt().coerceIn(0,255) else (v*(1+f)).toInt().coerceIn(0,255);return Color.argb(a,ch(Color.red(c)),ch(Color.green(c)),ch(Color.blue(c)))}
+ private fun shade(c:Int,f:Float):Int{
+  fun ch(v:Int):Int{return if(f>=0)(v+(255-v)*f).toInt().coerceIn(0,255) else (v*(1+f)).toInt().coerceIn(0,255)}
+  return Color.argb(Color.alpha(c),ch(Color.red(c)),ch(Color.green(c)),ch(Color.blue(c)))
+ }
  private fun glass(colors:IntArray,r:Int,stroke:Int):LayerDrawable{
   val base=GradientDrawable(GradientDrawable.Orientation.TL_BR,colors).apply{cornerRadius=dp(r).toFloat();setStroke(dp(1),stroke)}
   val sheen=GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,intArrayOf(Color.parseColor("#59FFFFFF"),Color.parseColor("#14FFFFFF"),Color.TRANSPARENT)).apply{cornerRadius=dp(r).toFloat()}
