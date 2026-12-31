@@ -20,7 +20,8 @@ import java.util.*
 import java.util.concurrent.*
 import kotlin.math.*
 
-data class Post(val id:String,val text:String,val date:String,val views:String,val photo:String?,val video:String?,val docName:String?,val docUrl:String?)
+data class DocFile(val name:String,val size:String,val msgId:String,val url:String)
+data class Post(val id:String,val text:String,val date:String,val views:String,val photos:List<String>,val videos:List<String>,val docs:List<DocFile>)
 data class ResolverResult(val entry:String,val latency:Long?,val error:String?)
 
 class MainActivity: AppCompatActivity(){
@@ -40,6 +41,7 @@ class MainActivity: AppCompatActivity(){
  private lateinit var statusText:TextView
  private lateinit var serverText:TextView
  private lateinit var latencyText:TextView
+ private lateinit var latencyQuality:TextView
  private lateinit var badgeText:TextView
  private lateinit var dotView:View
  private lateinit var navRow:LinearLayout
@@ -73,6 +75,7 @@ class MainActivity: AppCompatActivity(){
   dotView.background=bg(Color.parseColor(if(connected)"#22C55E" else "#FACC15"),10)
   serverText.text=selected?.replace("https://","")?.substringBefore("/")?:"—"
   latencyText.text=if(selectedLatency!=null)"${selectedLatency}ms" else "—"
+  if(::latencyQuality.isInitialized)latencyQuality.text=when{selectedLatency==null->"—";selectedLatency!!<80->"عالی";selectedLatency!!<200->"خوب";selectedLatency!!<500->"متوسط";else->"کند"}
  }
  private fun buildUi(){
   val root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=gradBg(Color.parseColor("#071633"),Color.parseColor("#04091C"),0);setPadding(dp(14),dp(12),dp(14),dp(8))}
@@ -80,8 +83,8 @@ class MainActivity: AppCompatActivity(){
   val logo=LinearLayout(this).apply{gravity=Gravity.CENTER;background=gradBg(Color.parseColor("#0EA5E9"),Color.parseColor("#7C3AED"),14);layoutParams=LinearLayout.LayoutParams(dp(48),dp(48))}
   logo.addView(icon(R.drawable.ic_shield,28));head.addView(logo)
   val titleBox=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(10),0,dp(6),0)}}
-  titleBox.addView(tv("CipherConf",23f,Color.WHITE,true))
-  titleBox.addView(tv("کانال تلگرام | کانفیگ و DNS",12f,Color.parseColor("#93C5FD")))
+  titleBox.addView(tv("CipherConf",21f,Color.WHITE,true))
+  titleBox.addView(tv("کانال تلگرام | کانفیگ و DNS",11f,Color.parseColor("#93C5FD")).apply{maxLines=1;ellipsize=TextUtils.TruncateAt.END})
   head.addView(titleBox)
   fun circle(res:Int,click:()->Unit)=LinearLayout(this).apply{gravity=Gravity.CENTER;background=bg(Color.parseColor("#0D2148"),22,Color.parseColor("#24508F"));layoutParams=LinearLayout.LayoutParams(dp(42),dp(42)).apply{setMargins(dp(5),0,0,0)};isClickable=true;setOnClickListener{click()};addView(icon(res,20))}
   head.addView(circle(R.drawable.ic_search){tab="posts";render()})
@@ -98,17 +101,18 @@ class MainActivity: AppCompatActivity(){
   badgeText=tv("در حال اتصال",12f,Color.parseColor("#FACC15"),true).apply{background=bg(Color.parseColor("#123524"),12);setPadding(dp(10),dp(4),dp(10),dp(4))}
   top.addView(badgeText);sc.addView(top);sc.addView(spacer(12))
   val inner=row()
-  fun innerBox(iconRes:Int,label:String,value:TextView,sub:String):LinearLayout{
-   val b=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=bg(Color.parseColor("#0A2149"),16,Color.parseColor("#1E4A8A"));setPadding(dp(12),dp(10),dp(12),dp(10));layoutParams=LinearLayout.LayoutParams(0,-2,1f)}
+  fun innerBox(iconRes:Int,label:String,value:TextView,sub:TextView):LinearLayout{
+   val b=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=bg(Color.parseColor("#0A2149"),16,Color.parseColor("#1E4A8A"));setPadding(dp(12),dp(10),dp(12),dp(10));layoutParams=LinearLayout.LayoutParams(0,dp(104),1f)}
    val r=row();r.addView(icon(iconRes,20,Color.parseColor("#38BDF8")))
-   r.addView(tv(label,12f,Color.parseColor("#93C5FD")).apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(6),0,0,0)}})
-   b.addView(r);b.addView(spacer(4));b.addView(value);b.addView(tv(sub,12f,Color.parseColor("#A9C2E8")));return b
+   r.addView(tv(label,12f,Color.parseColor("#93C5FD")).apply{maxLines=1;layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(6),0,0,0)}})
+   b.addView(r);b.addView(spacer(6));b.addView(value);b.addView(spacer(2));b.addView(sub);return b
   }
-  serverText=tv("—",20f,Color.WHITE,true).apply{textDirection=View.TEXT_DIRECTION_LTR}
-  latencyText=tv("—",20f,Color.WHITE,true).apply{textDirection=View.TEXT_DIRECTION_LTR}
-  inner.addView(innerBox(R.drawable.ic_globe,"سریع‌ترین سرور",serverText,"resolver فعال"))
+  serverText=tv("—",19f,Color.WHITE,true).apply{textDirection=View.TEXT_DIRECTION_LTR;maxLines=1;ellipsize=TextUtils.TruncateAt.END}
+  latencyText=tv("—",19f,Color.WHITE,true).apply{textDirection=View.TEXT_DIRECTION_LTR;maxLines=1}
+  inner.addView(innerBox(R.drawable.ic_globe,"سریع‌ترین سرور",serverText,tv("resolver فعال",12f,Color.parseColor("#A9C2E8"))))
   inner.addView(View(this).apply{layoutParams=LinearLayout.LayoutParams(dp(10),1)})
-  inner.addView(innerBox(R.drawable.ic_speed,"تأخیر",latencyText,"عالی"))
+  latencyQuality=tv("—",12f,Color.parseColor("#4ADE80"),true)
+  inner.addView(innerBox(R.drawable.ic_speed,"تأخیر",latencyText,latencyQuality))
   sc.addView(inner);sc.addView(spacer(12))
   val bottom=row()
   bottom.addView(icon(R.drawable.ic_shield,18,Color.parseColor("#38BDF8")))
@@ -226,8 +230,12 @@ class MainActivity: AppCompatActivity(){
   }
  }
  // ---------- Posts ----------
- private fun loadCache(){try{val s=prefs.getString("postsCache",null)?:return;val arr=JSONArray(s);posts=(0 until arr.length()).map{val o=arr.getJSONObject(it);Post(o.getString("id"),o.getString("text"),o.optString("date"),o.optString("views"),o.optString("photo").ifEmpty{null},o.optString("video").ifEmpty{null},o.optString("docName").ifEmpty{null},o.optString("docUrl").ifEmpty{null})}}catch(e:Exception){}}
- private fun saveCache(){val arr=JSONArray();posts.forEach{p->arr.put(JSONObject().put("id",p.id).put("text",p.text).put("date",p.date).put("views",p.views).put("photo",p.photo?:"").put("video",p.video?:"").put("docName",p.docName?:"").put("docUrl",p.docUrl?:""))};prefs.edit().putString("postsCache",arr.toString()).apply()}
+ private fun loadCache(){try{val s=prefs.getString("postsCache",null)?:return;val arr=JSONArray(s);posts=(0 until arr.length()).map{val o=arr.getJSONObject(it)
+  val photos=mutableListOf<String>();o.optJSONArray("photos")?.let{a->for(i in 0 until a.length())photos.add(a.getString(i))};if(photos.isEmpty())o.optString("photo").ifEmpty{null}?.let{photos.add(it)}
+  val videos=mutableListOf<String>();o.optJSONArray("videos")?.let{a->for(i in 0 until a.length())videos.add(a.getString(i))};if(videos.isEmpty())o.optString("video").ifEmpty{null}?.let{videos.add(it)}
+  val docs=mutableListOf<DocFile>();o.optJSONArray("docs")?.let{a->for(i in 0 until a.length()){val d=a.getJSONObject(i);docs.add(DocFile(d.optString("name"),d.optString("size"),d.optString("msgId"),d.optString("url")))}}
+  Post(o.getString("id"),o.getString("text"),o.optString("date"),o.optString("views"),photos,videos,docs)}}catch(e:Exception){}}
+ private fun saveCache(){val arr=JSONArray();posts.forEach{p->arr.put(JSONObject().put("id",p.id).put("text",p.text).put("date",p.date).put("views",p.views).put("photos",JSONArray(p.photos)).put("videos",JSONArray(p.videos)).put("docs",JSONArray(p.docs.map{d->JSONObject().put("name",d.name).put("size",d.size).put("msgId",d.msgId).put("url",d.url)})))};prefs.edit().putString("postsCache",arr.toString()).apply()}
  private fun loadPosts(){
   val candidates=results.values.filter{it.latency!=null}.sortedBy{it.latency}.map{it.entry}.toMutableList()
   if(selected!=null){candidates.remove(selected);candidates.add(0,selected!!)}
@@ -289,11 +297,13 @@ class MainActivity: AppCompatActivity(){
    val text=decodeEntities(textHtml)
    val dateIso=Regex("""datetime="([^"]+)"""").find(chunk)?.groupValues?.get(1)?:""
    val views=Regex("""tgme_widget_message_views">([^<]+)<""").find(chunk)?.groupValues?.get(1)?:""
-   val photo=Regex("""tgme_widget_message_photo_wrap[^>]*background-image:url\('([^']+)'\)""").find(chunk)?.groupValues?.get(1)
-   val video=Regex("""<video[^>]*src="([^"]+)"""").find(chunk)?.groupValues?.get(1)?.replace("&amp;","&")
-   val doc=Regex("""tgme_widget_message_document_wrap" href="([^"]+)"""").find(chunk)?.groupValues?.get(1)
-   val docName=Regex("""tgme_widget_message_document_title[^>]*>([^<]+)<""").find(chunk)?.groupValues?.get(1)?.trim()
-   if(text.isNotEmpty()||photo!=null||video!=null||docName!=null)out.add(Post(id,text,jalali(dateIso),views,photo,video,docName,doc))
+   val photos=Regex("""tgme_widget_message_photo_wrap[^>]*background-image:url\('([^']+)'\)""").findAll(chunk).map{it.groupValues[1]}.distinct().toList()
+   val videos=Regex("""<video[^>]*src="([^"]+)"""").findAll(chunk).map{it.groupValues[1].replace("&amp;","&")}.distinct().toList()
+   val docs=Regex("""tgme_widget_message_document_wrap" href="([^"]+)"[\s\S]*?tgme_widget_message_document_title[^>]*>([^<]+)</div>\s*<div class="tgme_widget_message_document_extra"[^>]*>([^<]*)</div>""").findAll(chunk).map{m->
+    val href=m.groupValues[1];val mid=Regex("""/CipherConf/(\d+)""").find(href)?.groupValues?.get(1)?:id
+    DocFile(decodeEntities(m.groupValues[2]),m.groupValues[3].trim(),mid,href)
+   }.toList()
+   if(text.isNotEmpty()||photos.isNotEmpty()||videos.isNotEmpty()||docs.isNotEmpty())out.add(Post(id,text,jalali(dateIso),views,photos,videos,docs))
   }
   return out.reversed()
  }
@@ -329,15 +339,41 @@ class MainActivity: AppCompatActivity(){
     c.addView(spacer(8))
     val box=tv(cfgs.joinToString("\n\n"),12f,Color.parseColor("#BAE6FD"));box.background=bg(Color.parseColor("#071633"),12,Color.parseColor("#164E7A"));box.setPadding(dp(10),dp(10),dp(10),dp(10));box.textDirection=View.TEXT_DIRECTION_LTR;c.addView(box)
    }
-   if(p.photo!=null){c.addView(spacer(8));val img=ImageView(this).apply{layoutParams=LinearLayout.LayoutParams(-1,dp(220));scaleType=ImageView.ScaleType.CENTER_CROP;background=bg(Color.parseColor("#071633"),14)};c.addView(img);loadImage(proxied(p.photo),img)}
-   if(p.video!=null)c.addView(tv("ویدیو دارد",13f,Color.parseColor("#7DD3FC"),true))
-   if(p.docName!=null)c.addView(tv("فایل: ${p.docName}",13f,Color.parseColor("#7DD3FC"),true))
+   if(p.photos.isNotEmpty()){
+    c.addView(spacer(8))
+    if(p.photos.size>1)c.addView(tv("آلبوم: ${p.photos.size} عکس",13f,Color.parseColor("#7DD3FC"),true))
+    p.photos.chunked(2).forEach{pair->
+     val gr=row()
+     pair.forEach{url->
+      val cell=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(3),dp(3),dp(3),dp(3))}}
+      val img=ImageView(this).apply{layoutParams=LinearLayout.LayoutParams(-1,dp(if(p.photos.size==1)220 else 150));scaleType=ImageView.ScaleType.CENTER_CROP;background=bg(Color.parseColor("#071633"),14)}
+      cell.addView(img);loadImage(proxied(url),img)
+      cell.addView(btn("دانلود عکس"){downloadMedia(proxied(url),p.id,"jpg")}.apply{textSize=12f;minHeight=dp(34)})
+      gr.addView(cell)
+     }
+     if(pair.size==1&&p.photos.size>1)gr.addView(View(this).apply{layoutParams=LinearLayout.LayoutParams(0,1,1f)})
+     c.addView(gr)
+    }
+   }
+   p.videos.forEachIndexed{i,url->
+    c.addView(spacer(8))
+    val vr=row();vr.addView(tv("ویدیو ${if(p.videos.size>1)(i+1).toString() else ""}".trim(),14f,Color.parseColor("#7DD3FC"),true).apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f)})
+    vr.addView(btn("دانلود ویدیو",true){downloadMedia(proxied(url),p.id,"mp4")});c.addView(vr)
+   }
+   p.docs.forEach{d->
+    c.addView(spacer(8))
+    val fr=row().apply{background=bg(Color.parseColor("#071633"),14,Color.parseColor("#164E7A"));setPadding(dp(12),dp(10),dp(12),dp(10))}
+    fr.addView(icon(R.drawable.ic_file,26,Color.parseColor("#38BDF8")))
+    val fb=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(10),0,dp(8),0)}}
+    fb.addView(tv(d.name,15f,Color.WHITE,true).apply{maxLines=1;ellipsize=TextUtils.TruncateAt.MIDDLE;textDirection=View.TEXT_DIRECTION_LTR})
+    fb.addView(tv(listOf(d.size,d.name.substringAfterLast(".","").uppercase()).filter{it.isNotEmpty()}.joinToString("  •  "),12f,Color.parseColor("#8FA8CC")))
+    fr.addView(fb)
+    fr.addView(btn("دانلود",true){downloadDoc(d)}.apply{textSize=13f;minHeight=dp(38)})
+    c.addView(fr)
+   }
    c.addView(spacer(10))
    val actions=row()
    if(cfgs.isNotEmpty())actions.addView(btn("کپی کانفیگ",true){copyText(cfgs.joinToString("\n"),"config")}.apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f)})
-   val media=p.video?:p.photo
-   if(media!=null)actions.addView(btn("دانلود رسانه"){downloadMedia(proxied(media),p)}.apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(6),0,0,0)}})
-   if(p.docUrl!=null)actions.addView(btn("باز کردن فایل"){startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(p.docUrl)))}.apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(6),0,0,0)}})
    actions.addView(btn("اشتراک"){shareText(p.text+"\nhttps://t.me/CipherConf/${p.id}")}.apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(6),0,0,0)}})
    c.addView(actions)
    content.addView(c)
@@ -350,9 +386,8 @@ class MainActivity: AppCompatActivity(){
   tr.addView(tb);tr.addView(btn("انتخاب فایل",true){pickTxt()});txt.addView(tr);content.addView(txt)
  }
  private fun loadImage(url:String,img:ImageView){exec.execute{try{client().newCall(Request.Builder().url(url).build()).execute().use{r->val bytes=r.body?.bytes();if(bytes!=null){val bmp=BitmapFactory.decodeByteArray(bytes,0,bytes.size);main.post{img.setImageBitmap(bmp)}}}}catch(e:Exception){}}}
- private fun downloadMedia(url:String,p:Post){
-  val ext=if(p.video!=null)"mp4" else "jpg"
-  val name="cipherconf-${p.id}.${if(ext.isBlank())"jpg" else ext}"
+ private fun downloadMedia(url:String,postId:String,ext:String,forcedName:String?=null,fallbackUrl:String?=null){
+  val name=forcedName?:"cipherconf-$postId.$ext"
   val progress=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{max=100}
   val dlg=android.app.AlertDialog.Builder(this).setTitle("دانلود رسانه").setMessage(name).setView(progress).setCancelable(false).create();dlg.show()
   exec.execute{
@@ -360,39 +395,42 @@ class MainActivity: AppCompatActivity(){
     client().newCall(Request.Builder().url(url).build()).execute().use{r->
      if(!r.isSuccessful)throw IOException("HTTP ${r.code}")
      val body=r.body?:throw IOException("بدون داده");val total=body.contentLength()
-     val values=ContentValues().apply{put(MediaStore.Downloads.DISPLAY_NAME,name);put(MediaStore.Downloads.MIME_TYPE,if(name.endsWith("mp4"))"video/mp4" else "image/jpeg");if(Build.VERSION.SDK_INT>=29)put(MediaStore.Downloads.RELATIVE_PATH,Environment.DIRECTORY_DOWNLOADS+"/CipherConf")}
+     val values=ContentValues().apply{put(MediaStore.Downloads.DISPLAY_NAME,name);put(MediaStore.Downloads.MIME_TYPE,when{name.endsWith("mp4")->"video/mp4";name.endsWith("txt")->"text/plain";name.endsWith("pdf")->"application/pdf";else->"image/jpeg"});if(Build.VERSION.SDK_INT>=29)put(MediaStore.Downloads.RELATIVE_PATH,Environment.DIRECTORY_DOWNLOADS+"/CipherConf")}
      val uri=if(Build.VERSION.SDK_INT>=29)contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI,values) else null
      val out:OutputStream=if(uri!=null)contentResolver.openOutputStream(uri)!! else FileOutputStream(File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS),name).apply{parentFile?.mkdirs()})
      out.use{o->val buf=ByteArray(8192);var done=0L;while(true){val n=body.byteStream().read(buf);if(n<0)break;o.write(buf,0,n);done+=n;if(total>0)main.post{progress.progress=(done*100/total).toInt()}}}
     }
     main.post{dlg.dismiss();toast("در Downloads/CipherConf ذخیره شد")}
-   }catch(e:Exception){main.post{dlg.dismiss();toast("دانلود نشد: ${e.message}")}}
+   }catch(e:Exception){main.post{dlg.dismiss();if(fallbackUrl!=null){toast("دانلود مستقیم نشد؛ در تلگرام باز می‌شود");try{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(fallbackUrl)))}catch(_:Exception){}}else toast("دانلود نشد: ${e.message}")}}}
   }
+ }
+ private fun downloadDoc(d:DocFile){
+  val url="https://$workerHost/doc?mid=${d.msgId}&name="+URLEncoder.encode(d.name,"UTF-8")
+  downloadMedia(url,d.msgId,d.name.substringAfterLast(".","bin"),d.name,d.url)
  }
  // ---------- DNS tab ----------
  private fun saveResolvers(){prefs.edit().putStringSet("resolvers",resolvers.toSet()).apply()}
  private fun renderDns(){
   content.addView(tv("سرورهای DNS",20f,Color.WHITE,true));content.addView(spacer(4))
-  content.addView(tv("تست همه، انتخاب سریع‌ترین یا دستی. فایل txt: هر خط یک IP، هاست‌نیم یا لینک DoH.",13f,Color.parseColor("#A9C2E8")));content.addView(spacer(10))
+  content.addView(tv("تست همه یا انتخاب دستی؛ فایل txt: هر خط یک DNS",13f,Color.parseColor("#A9C2E8")).apply{maxLines=1;ellipsize=TextUtils.TruncateAt.END});content.addView(spacer(10))
   val r=row()
-  r.addView(btn("تست همه و انتخاب سریع‌ترین",true){startFlow()}.apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f)})
+  r.addView(btn("تست همه",true){startFlow()}.apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f)})
   r.addView(btn("ایمپورت txt"){pickTxt()}.apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(8),0,0,0)}})
   content.addView(r);content.addView(spacer(10))
   val addRow=row()
-  val input=EditText(this).apply{hint="مثلاً 1.1.1.1 یا https://…/dns-query";setTextColor(Color.WHITE);setHintTextColor(Color.parseColor("#7C93B8"));background=bg(Color.parseColor("#0A1B3D"),14,Color.parseColor("#1D3E73"));setPadding(dp(12),dp(10),dp(12),dp(10));layoutParams=LinearLayout.LayoutParams(0,-2,1f);textDirection=View.TEXT_DIRECTION_LTR}
+  val input=EditText(this).apply{hint="DNS جدید: 1.1.1.1";setTextColor(Color.WHITE);setHintTextColor(Color.parseColor("#7C93B8"));background=bg(Color.parseColor("#0A1B3D"),14,Color.parseColor("#1D3E73"));setPadding(dp(12),dp(8),dp(12),dp(8));maxLines=1;layoutParams=LinearLayout.LayoutParams(0,dp(46),1f);textDirection=View.TEXT_DIRECTION_LTR}
   addRow.addView(input)
   addRow.addView(btn("افزودن",true){val v=input.text.toString().trim();if(!validEntry(v))toast("DNS معتبر نیست")else if(resolvers.contains(v))toast("قبلاً هست")else{resolvers.add(v);saveResolvers();render();toast("اضافه شد")}}.apply{layoutParams=LinearLayout.LayoutParams(-2,-2).apply{setMargins(dp(8),0,0,0)}})
   content.addView(addRow);content.addView(spacer(12))
   resolvers.forEach{entry->
-   val c=card();val res=results[entry]
-   val top=row()
+   val c=card().apply{setPadding(dp(12),dp(10),dp(12),dp(10))}
+   val res=results[entry];val top=row()
    val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;layoutParams=LinearLayout.LayoutParams(0,-2,1f)}
-   box.addView(tv(entry,16f,Color.WHITE,true).apply{textDirection=View.TEXT_DIRECTION_LTR})
-   box.addView(tv(when{res==null->"تست نشده";res.latency!=null->"تأخیر ${res.latency}ms";else->"پاسخ نداد: ${res.error}"},13f,if(res?.latency!=null)Color.parseColor("#4ADE80") else Color.parseColor("#FCA5A5")))
-   if(entry==selected)box.addView(tv("سرور فعال",12f,Color.parseColor("#7DD3FC"),true))
+   box.addView(tv(entry,15f,Color.WHITE,true).apply{maxLines=1;ellipsize=TextUtils.TruncateAt.MIDDLE;textDirection=View.TEXT_DIRECTION_LTR})
+   box.addView(tv(when{entry==selected&&res?.latency!=null->"سرور فعال  •  ${res.latency}ms";res==null->"تست نشده";res.latency!=null->"${res.latency}ms";else->"پاسخ نداد"},12f,if(res?.latency!=null)Color.parseColor("#4ADE80") else Color.parseColor("#FCA5A5")))
    top.addView(box)
-   top.addView(btn(if(entry==selected)"فعال" else "انتخاب",entry==selected){selected=entry;selectedLatency=results[entry]?.latency;prefs.edit().putString("selected",entry).putBoolean("autoFastest",false).apply();setStatus("در حال لود پست‌ها…",false);render();exec.execute{loadPosts()}})
-   top.addView(btn("حذف"){resolvers.remove(entry);if(selected==entry)selected=null;saveResolvers();render()}.apply{layoutParams=LinearLayout.LayoutParams(-2,-2).apply{setMargins(dp(6),0,0,0)}})
+   top.addView(btn(if(entry==selected)"فعال" else "انتخاب",entry==selected){selected=entry;selectedLatency=results[entry]?.latency;prefs.edit().putString("selected",entry).putBoolean("autoFastest",false).apply();setStatus("در حال لود پست‌ها…",false);render();exec.execute{loadPosts()}}.apply{textSize=13f;minHeight=dp(38);setPadding(dp(12),dp(4),dp(12),dp(4))})
+   top.addView(btn("حذف"){resolvers.remove(entry);if(selected==entry)selected=null;saveResolvers();render()}.apply{textSize=13f;minHeight=dp(38);setPadding(dp(12),dp(4),dp(12),dp(4));layoutParams=LinearLayout.LayoutParams(-2,-2).apply{setMargins(dp(6),0,0,0)}})
    c.addView(top);content.addView(c)
   }
  }
@@ -416,7 +454,7 @@ class MainActivity: AppCompatActivity(){
   val files=mutableListOf<Pair<String,Uri>>()
   if(Build.VERSION.SDK_INT>=29){
    try{contentResolver.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI,arrayOf(MediaStore.Downloads._ID,MediaStore.Downloads.DISPLAY_NAME,MediaStore.Downloads.RELATIVE_PATH),null,null,MediaStore.Downloads.DATE_ADDED+" DESC")?.use{cur->
-    while(cur.moveToNext()){val name=cur.getString(1)?:"";val path=cur.getString(2)?:"";if(name.startsWith("cipherconf-")||path.contains("CipherConf"))files.add(name to ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI,cur.getLong(0)))}
+    while(cur.moveToNext()){val name=cur.getString(1)?:"";val path=cur.getString(2)?:"";if(path.contains("CipherConf"))files.add(name to ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI,cur.getLong(0)))}
    }}catch(e:Exception){}
   }
   if(files.isEmpty())content.addView(tv("هنوز دانلودی نیست. رسانه‌ها در Downloads/CipherConf ذخیره می‌شوند.",14f,Color.parseColor("#A9C2E8")))
@@ -431,6 +469,6 @@ class MainActivity: AppCompatActivity(){
   c.addView(spacer(8))
   c.addView(btn("بازنشانی DNSهای پیش‌فرض"){resolvers=defaults.toMutableList();saveResolvers();render();startFlow()})
   content.addView(c)
-  val about=card();about.addView(tv("درباره CipherConf",16f,Color.WHITE,true));about.addView(tv("نسخه 1.0.1 تست\nپست‌های کانال @CipherConf بعد از تست و انتخاب DNS لود می‌شوند. درخواست‌های برنامه با همان resolver انتخابی resolve می‌شوند؛ اگر جواب ندهد، صادقانه گفته می‌شود و DNS سیستم جایگزین می‌شود.",14f,Color.parseColor("#C7D8F5")));content.addView(about)
+  val about=card();about.addView(tv("درباره CipherConf",16f,Color.WHITE,true));about.addView(tv("نسخه 1.0.2 تست\nپست‌های کانال @CipherConf بعد از تست و انتخاب DNS لود می‌شوند. درخواست‌های برنامه با همان resolver انتخابی resolve می‌شوند؛ اگر جواب ندهد، صادقانه گفته می‌شود و DNS سیستم جایگزین می‌شود.",14f,Color.parseColor("#C7D8F5")));content.addView(about)
  }
 }
