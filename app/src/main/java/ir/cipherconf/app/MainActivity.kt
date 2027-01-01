@@ -360,7 +360,7 @@ class MainActivity: AppCompatActivity(){
 
 
  private fun favKey(ch:String,id:String)=ch.lowercase()+"|"+id
- private fun favSet():MutableSet<String>=(prefs.getStringSet("favorites",emptySet())?:emptySet()).toMutableSet()
+ private fun favSet():MutableSet<String> =(prefs.getStringSet("favorites",emptySet())?:emptySet()).toMutableSet()
  private fun toggleFavorite(p:Post){
   val set=favSet();val k=favKey(currentChannel,p.id)
   if(set.contains(k)){set.remove(k);toast("از علاقه‌مندی‌ها حذف شد")}else{set.add(k);toast("به علاقه‌مندی‌ها اضافه شد")}
