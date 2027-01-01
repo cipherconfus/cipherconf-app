@@ -443,7 +443,21 @@ class MainActivity: AppCompatActivity(){
   }
   return out.reversed()
  }
- private fun configs(text:String)=Regex("""(vless|vmess|trojan|ss|hysteria2|tuic)://[^\s"'<>]+""").findAll(text).map{it.value.trimEnd(')',']','.',',')}.distinct().toList()
+ private fun cleanConfig(raw:String):String{
+  var c=raw.trim().trim('<','>','"',39.toChar())
+  // Telegram HTML may leave entities inside a config (e.g. &amp; between query params).
+  repeat(3){
+   val before=c
+   c=c.replace("&amp;","&").replace("&#38;","&").replace("&#x26;","&",true)
+      .replace("&lt;","<").replace("&gt;",">").replace("&quot;",34.toChar().toString())
+      .replace("&#39;","'").replace("&nbsp;","")
+   if(c==before)return@repeat
+  }
+  // Drop only sentence punctuation glued to the end; never cut query/fragment.
+  while(c.isNotEmpty()&&c.last() in listOf(')',']','}',',',';')&&c.count{it=='('}<=c.count{it==')'})c=c.dropLast(1)
+  return c.trim()
+ }
+ private fun configs(text:String)=Regex("""(vless|vmess|trojan|ss|hysteria2|tuic)://[^\s"'<>]+""").findAll(text).map{cleanConfig(it.value)}.filter{it.contains("://")}.distinct().toList()
  private fun copyText(t:String,label:String){(getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText(label,t));toast("کپی شد")}
  private fun shareText(t:String){startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply{type="text/plain";putExtra(Intent.EXTRA_TEXT,t)},"اشتراک‌گذاری"))}
 
@@ -675,15 +689,33 @@ class MainActivity: AppCompatActivity(){
    main.post{dlg.dismiss();toast("بررسی کانفیگ‌ها تمام شد");render()}
   }
  }
- private fun importConfig(cfg:String){
-  val encoded=Uri.encode(cfg)
-  val deep="v2rayng://install-config?url=$encoded"
-  for(pkg in listOf("com.v2ray.ang","com.v2ray.ang.fdroid")){
+ private fun importConfig(rawCfg:String){
+  val cfg=cleanConfig(rawCfg)
+  if(cfg.isBlank()){toast("کانفیگی پیدا نشد");return}
+  val pkgs=listOf("com.v2ray.ang","com.v2ray.ang.fdroid")
+  // Primary: v2rayNG UrlSchemeActivity handles ACTION_SEND text/plain and
+  // passes EXTRA_TEXT untouched to importBatchConfig. This avoids the
+  // deep-link query/fragment encoding that opened the app without adding.
+  for(pkg in pkgs){
+   try{
+    val send=Intent(Intent.ACTION_SEND).apply{
+     type="text/plain"
+     setPackage(pkg)
+     putExtra(Intent.EXTRA_TEXT,cfg)
+     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    startActivity(send);toast("کانفیگ به v2rayNG فرستاده شد");return
+   }catch(e:Exception){}
+  }
+  // Fallback: deep link, single Uri.encode of the whole config so its
+  // query (&) and fragment (#name) survive as one url parameter.
+  val deep="v2rayng://install-config?url="+Uri.encode(cfg)
+  for(pkg in pkgs){
    try{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(deep)).setPackage(pkg));toast("کانفیگ به v2rayNG فرستاده شد");return}catch(e:Exception){}
   }
   try{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(deep)));toast("کانفیگ به v2rayNG فرستاده شد");return}catch(e:Exception){}
   copyText(cfg,"config")
-  for(pkg in listOf("com.v2ray.ang","com.v2ray.ang.fdroid")){
+  for(pkg in pkgs){
    val launch=packageManager.getLaunchIntentForPackage(pkg)
    if(launch!=null){try{startActivity(launch);toast("کانفیگ کپی شد؛ در v2rayNG از + گزینه Import from Clipboard را بزن");return}catch(e:Exception){}}
   }
@@ -1314,7 +1346,7 @@ class MainActivity: AppCompatActivity(){
   bkRow.addView(btn("بازیابی پشتیبان"){importBackup()}.apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(8),0,0,0)}})
   tc.addView(bkRow)
   content.addView(tc)
-  val about=card();about.addView(tv("درباره برنامه CipherConf",16f,Color.WHITE,true));about.addView(spacer(6));about.addView(tv("نسخه 1.5.1",13f,Color.parseColor("#7DD3FC"),true));about.addView(spacer(6));about.addView(tv("برنامه CipherConf اول سریع‌ترین DNS را پیدا می‌کند، بعد پست‌های کانال را لود می‌کند؛ حتی وقتی اینترنت محدود یا قطع شده باشد.\n\n• نیازی به ورود به اکانت تلگرام نیست\n• کانال‌های دلخواه را اضافه کن و پست‌هایشان را ببین\n• عکس، ویدیو و فایل پست‌ها را دانلود کن\n• هزاران سرور DNS آماده داخل برنامه هست و می‌توانی فایل txt هم وارد کنی",14f,Color.parseColor("#C7D8F5")).apply{setLineSpacing(dp(3).toFloat(),1.15f)});content.addView(about)
+  val about=card();about.addView(tv("درباره برنامه CipherConf",16f,Color.WHITE,true));about.addView(spacer(6));about.addView(tv("نسخه 1.5.2",13f,Color.parseColor("#7DD3FC"),true));about.addView(spacer(6));about.addView(tv("برنامه CipherConf اول سریع‌ترین DNS را پیدا می‌کند، بعد پست‌های کانال را لود می‌کند؛ حتی وقتی اینترنت محدود یا قطع شده باشد.\n\n• نیازی به ورود به اکانت تلگرام نیست\n• کانال‌های دلخواه را اضافه کن و پست‌هایشان را ببین\n• عکس، ویدیو و فایل پست‌ها را دانلود کن\n• هزاران سرور DNS آماده داخل برنامه هست و می‌توانی فایل txt هم وارد کنی",14f,Color.parseColor("#C7D8F5")).apply{setLineSpacing(dp(3).toFloat(),1.15f)});content.addView(about)
   content.addView(spacer(14))
   val tgRow=row().apply{gravity=Gravity.CENTER;isClickable=true;isFocusable=true;setPadding(dp(8),dp(8),dp(8),dp(8));setOnClickListener{try{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("tg://resolve?domain=CipherConf")))}catch(e:Exception){try{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://t.me/CipherConf")))}catch(e2:Exception){toast("تلگرام باز نشد")}}}}
   tgRow.addView(icon(R.drawable.ic_telegram,24,Color.WHITE))
