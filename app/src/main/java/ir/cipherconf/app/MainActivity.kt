@@ -1081,26 +1081,26 @@ class MainActivity: AppCompatActivity(){
   content.addView(addRow);content.addView(spacer(8))
   channels.forEachIndexed{idx,ch->
    val isDefault=ch.equals("CipherConf",true);val active=ch.equals(currentChannel,true)
-   val c=card().apply{setPadding(dp(10),dp(8),dp(10),dp(8));isClickable=true;setOnClickListener{openChannel(ch)}}
+   val c=card().apply{setPadding(dp(10),dp(7),dp(10),dp(7));isClickable=true;setOnClickListener{openChannel(ch)};layoutParams=LinearLayout.LayoutParams(-1,-2).apply{setMargins(0,0,0,dp(7))}}
    val r=row()
-   r.addView(icon(R.drawable.ic_channels,20,Color.parseColor("#38BDF8")))
-   val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(10),0,dp(8),0)}}
-   box.addView(tv("@$ch",15f,Color.WHITE,true).apply{maxLines=1;textDirection=View.TEXT_DIRECTION_LTR})
+   r.addView(icon(R.drawable.ic_channels,18,Color.parseColor("#38BDF8")))
+   val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(8),0,dp(6),0)}}
+   box.addView(tv("@$ch",15f,Color.WHITE,true).apply{maxLines=1;ellipsize=TextUtils.TruncateAt.END;textDirection=View.TEXT_DIRECTION_LTR;gravity=Gravity.START})
    box.addView(tv(when{isDefault&&active->"پیش‌فرض  •  فعال";isDefault->"کانال پیش‌فرض";active->"فعال";else->"مشاهده پست‌ها"},11f,Color.parseColor("#8FA8CC")).apply{maxLines=1;ellipsize=TextUtils.TruncateAt.END})
    r.addView(box)
-   if(!isDefault){
-    r.addView(btn("↑"){if(idx>1){val t=channels[idx-1];channels[idx-1]=channels[idx];channels[idx]=t;saveChannels();render()}}.apply{textSize=13f;minHeight=dp(34);setPadding(dp(8),dp(2),dp(8),dp(2))})
-    r.addView(btn("↓"){if(idx<channels.size-1){val t=channels[idx+1];channels[idx+1]=channels[idx];channels[idx]=t;saveChannels();render()}}.apply{textSize=13f;minHeight=dp(34);setPadding(dp(8),dp(2),dp(8),dp(2));layoutParams=LinearLayout.LayoutParams(-2,-2).apply{setMargins(dp(4),0,dp(4),0)}})
-   }
-   r.addView(btn(if(active)"فعال" else "مشاهده",active){openChannel(ch)}.apply{textSize=13f;minHeight=dp(34)})
-   if(!isDefault)r.addView(btn("حذف"){
-    channels.remove(ch);if(currentChannel.equals(ch,true))currentChannel="CipherConf";saveChannels();render();toast("حذف شد")
-   }.apply{textSize=13f;minHeight=dp(34);layoutParams=LinearLayout.LayoutParams(-2,-2).apply{setMargins(dp(6),0,0,0)}})
+   r.addView(btn(if(active)"فعال" else "مشاهده",active){openChannel(ch)}.apply{textSize=12f;minWidth=0;minimumWidth=0;minHeight=dp(32);minimumHeight=dp(32);setPadding(dp(8),0,dp(8),0);layoutParams=LinearLayout.LayoutParams(dp(72),dp(32))})
    c.addView(r)
+   val r2=row().apply{setPadding(0,dp(4),0,0)}
    val autoChans=prefs.getStringSet("autoSaveChannels",emptySet())?:emptySet()
-   val autoCb=CheckBox(this).apply{text="ذخیره خودکار عکس‌های این کانال";setTextColor(ink());textSize=12f;isChecked=autoChans.any{it.equals(ch,true)}
+   val autoCb=CheckBox(this).apply{text="ذخیره خودکار عکس";setTextColor(ink());textSize=11f;isChecked=autoChans.any{it.equals(ch,true)};minHeight=dp(30);setPadding(dp(2),0,dp(2),0);layoutParams=LinearLayout.LayoutParams(0,dp(30),1f)
     setOnCheckedChangeListener{_,v->val set=(prefs.getStringSet("autoSaveChannels",emptySet())?:emptySet()).toMutableSet();if(v)set.add(ch) else set.removeAll{it.equals(ch,true)};prefs.edit().putStringSet("autoSaveChannels",set).apply();toast(if(v)"ذخیره خودکار عکس @$ch روشن شد" else "خاموش شد")}}
-   c.addView(autoCb);content.addView(c)
+   r2.addView(autoCb)
+   if(!isDefault){
+    r2.addView(btn("↑"){if(idx>1){val t=channels[idx-1];channels[idx-1]=channels[idx];channels[idx]=t;saveChannels();render()}}.apply{textSize=13f;minWidth=0;minimumWidth=0;minHeight=dp(30);minimumHeight=dp(30);setPadding(0,0,0,0);layoutParams=LinearLayout.LayoutParams(dp(38),dp(30)).apply{setMargins(dp(4),0,0,0)}})
+    r2.addView(btn("↓"){if(idx<channels.size-1){val t=channels[idx+1];channels[idx+1]=channels[idx];channels[idx]=t;saveChannels();render()}}.apply{textSize=13f;minWidth=0;minimumWidth=0;minHeight=dp(30);minimumHeight=dp(30);setPadding(0,0,0,0);layoutParams=LinearLayout.LayoutParams(dp(38),dp(30)).apply{setMargins(dp(4),0,0,0)}})
+    r2.addView(btn("حذف"){channels.remove(ch);if(currentChannel.equals(ch,true))currentChannel="CipherConf";saveChannels();render();toast("حذف شد")}.apply{textSize=12f;minWidth=0;minimumWidth=0;minHeight=dp(30);minimumHeight=dp(30);setPadding(dp(6),0,dp(6),0);layoutParams=LinearLayout.LayoutParams(dp(54),dp(30)).apply{setMargins(dp(4),0,0,0)}})
+   }
+   c.addView(r2);content.addView(c)
   }
  }
  // ---------- DNS tab ----------
