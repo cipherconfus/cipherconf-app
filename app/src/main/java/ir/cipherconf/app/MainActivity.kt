@@ -1107,7 +1107,7 @@ class MainActivity: AppCompatActivity(){
   val hist=try{JSONObject(prefs.getString("dnsHistory","{}"))}catch(e:Exception){JSONObject()}
   if(hist.length()>0){
    val hc=card();hc.addView(tv("تاریخچه سریع‌ترین DNSها",15f,Color.WHITE,true));hc.addView(spacer(4))
-   val chartData=hist.keys().asSequence().sorted().takeLast(14).map{day->val a=hist.optJSONArray(day);day.substring(5) to (a?.optJSONObject(0)?.optLong("latency",0)?:0L)}.toList()
+   val chartData=hist.keys().asSequence().sorted().toList().takeLast(14).asSequence().map{day->val a=hist.optJSONArray(day);day.substring(5) to (a?.optJSONObject(0)?.optLong("latency",0)?:0L)}.toList()
    if(chartData.isNotEmpty()){hc.addView(DnsChartView(this,chartData,acc1(),subInk()).apply{layoutParams=LinearLayout.LayoutParams(-1,dp(120))});hc.addView(tv("نمودار تأخیر سریع‌ترین سرور هر روز (ms)",11f,subInk()));hc.addView(spacer(6))}
    hist.keys().asSequence().sortedDescending().take(7).forEach{day->
     val arr=hist.optJSONArray(day);val first=arr?.optJSONObject(0)
