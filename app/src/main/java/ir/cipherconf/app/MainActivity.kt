@@ -874,7 +874,7 @@ class MainActivity: AppCompatActivity(){
    actions.addView(btn(if(isFav)"★ ذخیره‌شده" else "☆ ذخیره",isFav){toggleFavorite(p)}.apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(6),0,0,0)}})
    actions.addView(btn("اشتراک"){shareText(p.text+"\nhttps://t.me/$currentChannel/${p.id}")}.apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(6),0,0,0)}})
    c.addView(actions);c.addView(spacer(6));val a3=row()
-   a3.addView(btn(if(isRead(p))"نخوانده کن" else "خواندم"){toggleRead(p)}.apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f)})
+   a3.addView(btn(if(isRead(p))"نخواندم" else "خواندم"){toggleRead(p)}.apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f)})
    a3.addView(btn("اشتراک تصویری",true){sharePostImage(p)}.apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(6),0,0,0)}})
    c.addView(a3)
    if(cfgs.isNotEmpty()){
@@ -1314,7 +1314,7 @@ class MainActivity: AppCompatActivity(){
   bkRow.addView(btn("بازیابی پشتیبان"){importBackup()}.apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(8),0,0,0)}})
   tc.addView(bkRow)
   content.addView(tc)
-  val about=card();about.addView(tv("درباره برنامه CipherConf",16f,Color.WHITE,true));about.addView(spacer(6));about.addView(tv("نسخه 1.5.0",13f,Color.parseColor("#7DD3FC"),true));about.addView(spacer(6));about.addView(tv("برنامه CipherConf اول سریع‌ترین DNS را پیدا می‌کند، بعد پست‌های کانال را لود می‌کند؛ حتی وقتی اینترنت محدود یا قطع شده باشد.\n\n• نیازی به ورود به اکانت تلگرام نیست\n• کانال‌های دلخواه را اضافه کن و پست‌هایشان را ببین\n• عکس، ویدیو و فایل پست‌ها را دانلود کن\n• هزاران سرور DNS آماده داخل برنامه هست و می‌توانی فایل txt هم وارد کنی",14f,Color.parseColor("#C7D8F5")).apply{setLineSpacing(dp(3).toFloat(),1.15f)});content.addView(about)
+  val about=card();about.addView(tv("درباره برنامه CipherConf",16f,Color.WHITE,true));about.addView(spacer(6));about.addView(tv("نسخه 1.5.1",13f,Color.parseColor("#7DD3FC"),true));about.addView(spacer(6));about.addView(tv("برنامه CipherConf اول سریع‌ترین DNS را پیدا می‌کند، بعد پست‌های کانال را لود می‌کند؛ حتی وقتی اینترنت محدود یا قطع شده باشد.\n\n• نیازی به ورود به اکانت تلگرام نیست\n• کانال‌های دلخواه را اضافه کن و پست‌هایشان را ببین\n• عکس، ویدیو و فایل پست‌ها را دانلود کن\n• هزاران سرور DNS آماده داخل برنامه هست و می‌توانی فایل txt هم وارد کنی",14f,Color.parseColor("#C7D8F5")).apply{setLineSpacing(dp(3).toFloat(),1.15f)});content.addView(about)
   content.addView(spacer(14))
   val tgRow=row().apply{gravity=Gravity.CENTER;isClickable=true;isFocusable=true;setPadding(dp(8),dp(8),dp(8),dp(8));setOnClickListener{try{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("tg://resolve?domain=CipherConf")))}catch(e:Exception){try{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://t.me/CipherConf")))}catch(e2:Exception){toast("تلگرام باز نشد")}}}}
   tgRow.addView(icon(R.drawable.ic_telegram,24,Color.WHITE))
