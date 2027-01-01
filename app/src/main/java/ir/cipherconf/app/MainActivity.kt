@@ -568,7 +568,7 @@ class MainActivity: AppCompatActivity(){
   try{val mgr=android.appwidget.AppWidgetManager.getInstance(this);val ids=mgr.getAppWidgetIds(ComponentName(this,CipherWidget::class.java));if(ids.isNotEmpty())CipherWidget().onUpdate(this,mgr,ids)}catch(e:Exception){}
  }
 
- // ---------- v1.4.0 features ----------
+ // ---------- v1.4.1 features ----------
  private fun configHostPort(cfg:String):Pair<String,Int>?{
   return try{
    if(cfg.startsWith("vmess://")){
@@ -659,23 +659,6 @@ class MainActivity: AppCompatActivity(){
    main.post{dlg.dismiss();toast("${found.size} نتیجه پیدا شد");render()}
   }
  }
- private fun vpnRunning()=prefs.getBoolean("vpnRunning",false)
- private fun toggleVpn(){
-  if(vpnRunning()){
-   startService(Intent(this,DnsVpnService::class.java).setAction(DnsVpnService.ACTION_STOP))
-   prefs.edit().putBoolean("vpnRunning",false).apply();toast("DNS سیستمی خاموش شد");render();return
-  }
-  val entry=selected?:defaults[2]
-  val prep=android.net.VpnService.prepare(this)
-  if(prep!=null){prefs.edit().putString("vpnPendingResolver",entry).apply();startActivityForResult(prep,88)}
-  else startVpn(entry)
- }
- private fun startVpn(entry:String){
-  val i=Intent(this,DnsVpnService::class.java).setAction(DnsVpnService.ACTION_START).putExtra("resolver",entry)
-  if(Build.VERSION.SDK_INT>=26)startForegroundService(i) else startService(i)
-  prefs.edit().putBoolean("vpnRunning",true).apply()
-  toast("DNS سیستمی با $entry فعال شد");render()
- }
  private fun exportBackup(){
   val i=Intent(Intent.ACTION_CREATE_DOCUMENT).apply{type="application/json";addCategory(Intent.CATEGORY_OPENABLE);putExtra(Intent.EXTRA_TITLE,"cipherconf-backup.json")}
   startActivityForResult(i,91)
@@ -739,10 +722,6 @@ class MainActivity: AppCompatActivity(){
   val base=if(showFavorites)favoritePosts() else posts
   val list=base.filter{(query.isBlank()||it.text.contains(query,true))&&when(postFilter){"config"->configs(it.text).isNotEmpty();"photo"->it.photos.isNotEmpty();"file"->it.docs.isNotEmpty()||it.videos.isNotEmpty();else->true}}
   if(list.isEmpty()){content.addView(tv(if(posts.isEmpty())"هنوز پستی لود نشده؛ اول DNS بررسی می‌شود." else "نتیجه‌ای پیدا نشد.",14f,Color.parseColor("#A9C2E8")));return}
-  if(!showFavorites&&posts.isNotEmpty()){
-   content.addView(btn("دانلود مدیای اخیر کانال",true){downloadBatch(posts.flatMap{postMediaItems(it)},"دانلود مدیای کانال")})
-   content.addView(spacer(8))
-  }
   list.forEach{p->
    val c=card()
    c.addView(tv("@$currentChannel  •  پست ${p.id}",13f,Color.parseColor("#7DD3FC"),true))
@@ -1080,12 +1059,6 @@ class MainActivity: AppCompatActivity(){
  private fun renderDns(){
   content.addView(tv("سرورهای DNS",17f,Color.WHITE,true));content.addView(spacer(4))
   content.addView(tv("مجموع ${resolvers.size} سرور؛ بررسی همه یا انتخاب دستی",13f,Color.parseColor("#A9C2E8")).apply{maxLines=1;ellipsize=TextUtils.TruncateAt.END});content.addView(spacer(10))
-  val vc=card()
-  vc.addView(tv("DNS روی کل گوشی",15f,Color.WHITE,true))
-  vc.addView(tv(if(vpnRunning())"فعال است؛ درخواست‌های DNS همه برنامه‌ها از سرور انتخابی می‌گذرند." else "با VPN محلی، DNS انتخابی روی همه برنامه‌ها اعمال می‌شود؛ بقیه ترافیک دست نمی‌خورد. فقط DNS است، نه فیلترشکن کامل.",12f,subInk()))
-  vc.addView(spacer(8))
-  vc.addView(btn(if(vpnRunning())"خاموش کردن DNS سیستمی" else "روشن کردن DNS سیستمی",!vpnRunning()){toggleVpn()})
-  content.addView(vc)
   // Ready lists
   val rc=card()
   rc.addView(tv("لیست‌های DNS آماده",15f,Color.WHITE,true))
@@ -1153,11 +1126,6 @@ class MainActivity: AppCompatActivity(){
  private fun pickTxt(){val i=Intent(Intent.ACTION_OPEN_DOCUMENT).apply{type="text/*";addCategory(Intent.CATEGORY_OPENABLE)};startActivityForResult(i,42)}
  @Deprecated("deprecated") override fun onActivityResult(req:Int,res:Int,data:Intent?){
   super.onActivityResult(req,res,data)
-  if(req==88){
-   if(res==Activity.RESULT_OK)startVpn(prefs.getString("vpnPendingResolver",selected?:defaults[2])?:defaults[2])
-   else toast("اجازه VPN داده نشد")
-   return
-  }
   if(req==91&&res==Activity.RESULT_OK){
    val uri=data?.data?:return
    exec.execute{try{contentResolver.openOutputStream(uri)?.use{it.write(backupJson().toByteArray())};main.post{toast("پشتیبان ذخیره شد")}}catch(e:Exception){main.post{toast("پشتیبان‌گیری نشد: ${e.message}")}}}
@@ -1224,7 +1192,7 @@ class MainActivity: AppCompatActivity(){
   bkRow.addView(btn("بازیابی پشتیبان"){importBackup()}.apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(8),0,0,0)}})
   tc.addView(bkRow)
   content.addView(tc)
-  val about=card();about.addView(tv("درباره برنامه CipherConf",16f,Color.WHITE,true));about.addView(spacer(6));about.addView(tv("نسخه 1.4.0",13f,Color.parseColor("#7DD3FC"),true));about.addView(spacer(6));about.addView(tv("برنامه CipherConf اول سریع‌ترین DNS را پیدا می‌کند، بعد پست‌های کانال را لود می‌کند؛ حتی وقتی اینترنت محدود یا قطع شده باشد.\n\n• نیازی به ورود به اکانت تلگرام نیست\n• کانال‌های دلخواه را اضافه کن و پست‌هایشان را ببین\n• عکس، ویدیو و فایل پست‌ها را دانلود کن\n• هزاران سرور DNS آماده داخل برنامه هست و می‌توانی فایل txt هم وارد کنی",14f,Color.parseColor("#C7D8F5")).apply{setLineSpacing(dp(3).toFloat(),1.15f)});content.addView(about)
+  val about=card();about.addView(tv("درباره برنامه CipherConf",16f,Color.WHITE,true));about.addView(spacer(6));about.addView(tv("نسخه 1.4.1",13f,Color.parseColor("#7DD3FC"),true));about.addView(spacer(6));about.addView(tv("برنامه CipherConf اول سریع‌ترین DNS را پیدا می‌کند، بعد پست‌های کانال را لود می‌کند؛ حتی وقتی اینترنت محدود یا قطع شده باشد.\n\n• نیازی به ورود به اکانت تلگرام نیست\n• کانال‌های دلخواه را اضافه کن و پست‌هایشان را ببین\n• عکس، ویدیو و فایل پست‌ها را دانلود کن\n• هزاران سرور DNS آماده داخل برنامه هست و می‌توانی فایل txt هم وارد کنی",14f,Color.parseColor("#C7D8F5")).apply{setLineSpacing(dp(3).toFloat(),1.15f)});content.addView(about)
   content.addView(spacer(14))
   val tgRow=row().apply{gravity=Gravity.CENTER;isClickable=true;isFocusable=true;setPadding(dp(8),dp(8),dp(8),dp(8));setOnClickListener{try{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("tg://resolve?domain=CipherConf")))}catch(e:Exception){try{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://t.me/CipherConf")))}catch(e2:Exception){toast("تلگرام باز نشد")}}}}
   tgRow.addView(icon(R.drawable.ic_telegram,24,Color.WHITE))
