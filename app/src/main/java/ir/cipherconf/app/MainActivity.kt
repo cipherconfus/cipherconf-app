@@ -182,6 +182,43 @@ class MainActivity: AppCompatActivity(){
  private fun render(){renderNav();content.removeAllViews();when(tab){"posts"->renderPosts();"notifications"->renderNotifications();"channels"->renderChannels();"dns"->renderDns();"downloads"->renderDownloads();else->renderSettings()}}
  private fun toast(t:String)=Toast.makeText(this,t,Toast.LENGTH_SHORT).show()
 
+ private class GlassHandle(val dlg:android.app.Dialog,val bar:ProgressBar?,val pct:TextView?,val msg:TextView){
+  fun update(progress:Int,total:Int,message:String?=null){
+   if(message!=null)msg.text=message
+   if(bar!=null&&total>0){bar.max=total;bar.progress=progress;val pc=(progress*100L/total).toInt();pct?.text="$pc٪"}
+  }
+  fun setMessage(m:String){msg.text=m}
+  fun dismiss(){try{dlg.dismiss()}catch(e:Exception){}}
+ }
+ private fun glassDialog(title:String,message:String,showProgress:Boolean=false,cancelable:Boolean=false,primaryText:String?=null,primary:(() -> Unit)?=null,secondaryText:String?=null,secondary:(() -> Unit)?=null):GlassHandle{
+  val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;layoutDirection=View.LAYOUT_DIRECTION_RTL;background=glass(intArrayOf(Color.parseColor("#F20D2B5E"),Color.parseColor("#E6081B3D"),Color.parseColor("#F2030B1F")),24,Color.parseColor("#807DD3FC"));elevation=dp(14).toFloat();setPadding(dp(18),dp(16),dp(18),dp(16))}
+  box.addView(tv(title,17f,Color.WHITE,true))
+  box.addView(spacer(6))
+  val msg=tv(message,14f,Color.parseColor("#C7D8F5"));box.addView(msg)
+  var bar:ProgressBar?=null;var pct:TextView?=null
+  if(showProgress){
+   box.addView(spacer(12))
+   bar=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{max=100;progress=0;layoutParams=LinearLayout.LayoutParams(-1,dp(10))
+    progressDrawable=LayerDrawable(arrayOf(
+     GradientDrawable().apply{cornerRadius=dp(6).toFloat();setColor(Color.parseColor("#16325F"))},
+     ClipDrawable(GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,intArrayOf(Color.parseColor("#22D3EE"),Color.parseColor("#2563EB"))).apply{cornerRadius=dp(6).toFloat()},Gravity.START,ClipDrawable.HORIZONTAL)
+    )).apply{setId(0,android.R.id.background);setId(1,android.R.id.progress)}
+   }
+   box.addView(bar)
+   pct=tv("۰٪",13f,Color.parseColor("#7DD3FC"),true).apply{gravity=Gravity.CENTER}
+   box.addView(spacer(4));box.addView(pct)
+  }
+  lateinit var handle:GlassHandle
+  if(primaryText!=null||secondaryText!=null){
+   box.addView(spacer(14));val r=row()
+   if(primaryText!=null)r.addView(btn(primaryText,true){handle.dismiss();primary?.invoke()}.apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f)})
+   if(secondaryText!=null)r.addView(btn(secondaryText){handle.dismiss();secondary?.invoke()}.apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(8),0,0,0)}})
+   box.addView(r)
+  }
+  val dlg=android.app.Dialog(this).apply{requestWindowFeature(Window.FEATURE_NO_TITLE);setContentView(box);setCancelable(cancelable);window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT));window?.setLayout((resources.displayMetrics.widthPixels*0.88).toInt(),-2)}
+  handle=GlassHandle(dlg,bar,pct,msg);dlg.show();return handle
+ }
+
  // ---------- DNS ----------
  private fun isIp(s:String)=s.matches(Regex("""\d{1,3}(\.\d{1,3}){3}""")) && s.split(".").all{it.toIntOrNull() in 0..255}
  private fun validEntry(s:String):Boolean{val v=s.trim();return v.startsWith("https://")||isIp(v)||v.matches(Regex("""[A-Za-z0-9.-]+\.[A-Za-z]{2,}(:\d+)?"""))}
@@ -383,29 +420,71 @@ class MainActivity: AppCompatActivity(){
   val req=PeriodicWorkRequestBuilder<NotifyWorker>(1,TimeUnit.HOURS).build()
   WorkManager.getInstance(this).enqueueUniquePeriodicWork("cipherconf-notify",ExistingPeriodicWorkPolicy.KEEP,req)
  }
+ private fun versionParts(v:String)=v.trim().removePrefix("v").split(".").map{it.filter{c->c.isDigit()}.toIntOrNull()?:0}
+ private fun isNewer(name:String,cur:String):Boolean{
+  val a=versionParts(name);val b=versionParts(cur)
+  for(i in 0 until maxOf(a.size,b.size)){val x=a.getOrElse(i){0};val y=b.getOrElse(i){0};if(x!=y)return x>y}
+  return false
+ }
+ private fun fetchViaDns(url:String,accept:String?=null):String{
+  val entries=(listOfNotNull(selected)+defaults).distinct()
+  var last:Exception?=null
+  for(entry in entries){
+   try{client(entry).newCall(Request.Builder().url(url).header("User-Agent","CipherConf-Android").apply{if(accept!=null)header("Accept",accept)}.build()).execute().use{r->
+    if(r.isSuccessful)return r.body?.string()?:"";last=IOException("HTTP ${r.code}")
+   }}catch(e:Exception){last=e}
+  }
+  throw last?:IOException("اتصال نشد")
+ }
  private fun checkUpdate(manual:Boolean=false){
   if(updateChecked&&!manual)return;updateChecked=true
-  exec.execute{try{
-   val txt=fetchText("https://$workerHost/update")
-   val j=JSONObject(txt);val code=j.optInt("versionCode",0);val name=j.optString("versionName");val apk=j.optString("apkUrl")
-   val cur=packageManager.getPackageInfo(packageName,0).longVersionCode.toInt()
-   if(code>cur&&apk.isNotEmpty())main.post{
-    android.app.AlertDialog.Builder(this).setTitle("نسخه جدید CipherConf")
-     .setMessage("نسخه $name آماده است. دانلود و نصب شود؟")
-     .setPositiveButton("دانلود و نصب"){_,_->downloadAndInstall(apk,name)}
-     .setNegativeButton("بعداً",null).show()
-   }else if(manual)main.post{toast("برنامه به‌روز است")}
-  }catch(e:Exception){if(manual)main.post{toast("بررسی به‌روزرسانی نشد")}}}
+  exec.execute{
+   var name="";var apk="";var code=0
+   // 1) GitHub directly, resolved through the selected DNS resolver (filter IPs rejected in client DNS)
+   try{
+    val txt=fetchViaDns("https://api.github.com/repos/cipherconfus/cipherconf-app/releases/latest","application/vnd.github+json")
+    val j=JSONObject(txt);name=j.optString("tag_name").removePrefix("v")
+    val assets=j.optJSONArray("assets")?:JSONArray()
+    for(i in 0 until assets.length()){val a=assets.getJSONObject(i);val n=a.optString("name");if(n.endsWith(".apk")){apk=a.optString("browser_download_url");break}}
+   }catch(e:Exception){}
+   // 2) Worker fallback, also via selected DNS first
+   if(name.isEmpty()||apk.isEmpty()){
+    try{
+     val txt=try{fetchViaDns("https://$workerHost/update")}catch(e:Exception){fetchText("https://$workerHost/update")}
+     val j=JSONObject(txt);code=j.optInt("versionCode",0);name=j.optString("versionName");apk=j.optString("apkUrl")
+    }catch(e:Exception){}
+   }
+   val info=packageManager.getPackageInfo(packageName,0)
+   val curCode=info.longVersionCode.toInt();val curName=info.versionName?:"0"
+   val newer=(code>curCode)||(name.isNotEmpty()&&isNewer(name,curName))
+   if(newer&&apk.isNotEmpty())main.post{
+    glassDialog("نسخه جدید CipherConf","نسخه $name آماده است. دانلود و نصب شود؟",primaryText="دانلود و نصب",primary={downloadAndInstall(apk,name)},secondaryText="بعداً")
+   }else if(manual)main.post{toast(if(name.isEmpty())"بررسی به‌روزرسانی نشد" else "برنامه به‌روز است")}
+  }
  }
  private fun downloadAndInstall(url:String,ver:String){
-  val progress=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{max=100}
-  val dlg=android.app.AlertDialog.Builder(this).setTitle("دانلود نسخه $ver").setView(progress).setCancelable(false).create();dlg.show()
+  val dlg=glassDialog("دانلود نسخه $ver","در حال دانلود از گیت‌هاب با DNS انتخابی…",showProgress=true)
   exec.execute{try{
    val f=File(cacheDir,"CipherConf-$ver.apk")
-   client().newCall(Request.Builder().url(url).build()).execute().use{r->
-    if(!r.isSuccessful)throw IOException("HTTP ${r.code}")
-    val body=r.body?:throw IOException("بدون داده");val total=body.contentLength()
-    f.outputStream().use{o->val buf=ByteArray(32768);var done=0L;val inp=body.byteStream();while(true){val n=inp.read(buf);if(n<0)break;o.write(buf,0,n);done+=n;if(total>0)main.post{progress.progress=(done*100/total).toInt()}}}
+   val entries=(listOfNotNull(selected)+defaults).distinct()
+   var doneOk=false;var last:Exception?=null
+   for(entry in entries){
+    try{
+     client(entry).newCall(Request.Builder().url(url).header("User-Agent","CipherConf-Android").build()).execute().use{r->
+      if(!r.isSuccessful)throw IOException("HTTP ${r.code}")
+      val body=r.body?:throw IOException("بدون داده");val total=body.contentLength()
+      f.outputStream().use{o->val buf=ByteArray(32768);var done=0L;val inp=body.byteStream();while(true){val n=inp.read(buf);if(n<0)break;o.write(buf,0,n);done+=n;if(total>0)main.post{dlg.update(done.toInt(),total.toInt())}}}
+     }
+     doneOk=true;break
+    }catch(e:Exception){last=e}
+   }
+   if(!doneOk){
+    // system DNS fallback
+    client(null).newCall(Request.Builder().url(url).build()).execute().use{r->
+     if(!r.isSuccessful)throw IOException("HTTP ${r.code}")
+     val body=r.body?:throw IOException("بدون داده");val total=body.contentLength()
+     f.outputStream().use{o->val buf=ByteArray(32768);var done=0L;val inp=body.byteStream();while(true){val n=inp.read(buf);if(n<0)break;o.write(buf,0,n);done+=n;if(total>0)main.post{dlg.update(done.toInt(),total.toInt())}}}
+    }
    }
    main.post{dlg.dismiss()
     val uri=FileProvider.getUriForFile(this,packageName+".fileprovider",f)
@@ -617,8 +696,7 @@ class MainActivity: AppCompatActivity(){
  }
  private fun downloadMedia(url:String,postId:String,ext:String,forcedName:String?=null,fallbackUrl:String?=null,onBytes:((ByteArray)->Unit)?=null,onDone:(()->Unit)?=null){
   val name=safeFileName(forcedName?:"cipherconf-$postId.$ext",postId,ext)
-  val progress=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{max=100}
-  val dlg=android.app.AlertDialog.Builder(this).setTitle("دانلود رسانه").setMessage(name).setView(progress).setCancelable(false).create();dlg.show()
+  val dlg=glassDialog("دانلود رسانه",name,showProgress=true)
   exec.execute{
    try{
     client().newCall(Request.Builder().url(url).build()).execute().use{r->
@@ -628,7 +706,7 @@ class MainActivity: AppCompatActivity(){
      val uri=if(Build.VERSION.SDK_INT>=29)contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI,values) else null
      val out:OutputStream=if(uri!=null)contentResolver.openOutputStream(uri)!! else FileOutputStream(File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS),name).apply{parentFile?.mkdirs()})
      val tee=if(onBytes!=null)ByteArrayOutputStream() else null
-     out.use{o->val buf=ByteArray(32768);var done=0L;val input=body.byteStream();while(true){val n=input.read(buf);if(n<0)break;o.write(buf,0,n);tee?.write(buf,0,n);done+=n;if(total>0)main.post{progress.progress=(done*100/total).toInt()}}}
+     out.use{o->val buf=ByteArray(32768);var done=0L;val input=body.byteStream();while(true){val n=input.read(buf);if(n<0)break;o.write(buf,0,n);tee?.write(buf,0,n);done+=n;if(total>0)main.post{dlg.update(done.toInt(),total.toInt())}}}
      if(tee!=null)onBytes?.invoke(tee.toByteArray())
     }
     main.post{dlg.dismiss();toast("در Downloads/CipherConf ذخیره شد");onDone?.invoke()}
@@ -743,8 +821,7 @@ class MainActivity: AppCompatActivity(){
   throw IOException("دانلود لیست نشد")
  }
  private fun applyReady(parts:List<Int>){
-  val progress=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{max=parts.size}
-  val dlg=android.app.AlertDialog.Builder(this).setTitle("اعمال لیست DNS").setMessage("در حال دریافت…").setView(progress).setCancelable(false).create();dlg.show()
+  val dlg=glassDialog("اعمال لیست DNS","در حال دریافت…",showProgress=true)
   exec.execute{
    var addedTotal=0;var validTotal=0;var done=0
    try{
@@ -758,7 +835,7 @@ class MainActivity: AppCompatActivity(){
      resolvers.addAll(added);addedTotal+=added.size;done++
      val applied=(prefs.getStringSet("appliedLists",emptySet())?:emptySet()).toMutableSet();applied.add(n.toString())
      prefs.edit().putStringSet("appliedLists",applied).apply()
-     main.post{progress.progress=done;dlg.setMessage("part_$n.txt اعمال شد؛ تا اینجا $addedTotal سرور جدید")}
+     main.post{dlg.update(done,parts.size,"part_$n.txt اعمال شد؛ تا اینجا $addedTotal سرور جدید")}
     }
     saveResolvers()
     main.post{dlg.dismiss();toast("$addedTotal DNS جدید اضافه شد؛ مجموع سرورها ${resolvers.size}");render()}
@@ -768,8 +845,7 @@ class MainActivity: AppCompatActivity(){
  private fun testAllResolvers(){
   testCancelled=false
   val all=resolvers.toList()
-  val progress=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{max=all.size}
-  val dlg=android.app.AlertDialog.Builder(this).setTitle("بررسی همه سرورها").setMessage("۰ از ${all.size}").setView(progress).setCancelable(true).setNegativeButton("لغو"){_,_->testCancelled=true}.create();dlg.show()
+  val dlg=glassDialog("بررسی همه سرورها","۰ از ${all.size}",showProgress=true,cancelable=true,secondaryText="لغو",secondary={testCancelled=true})
   exec.execute{
    val pool=Executors.newFixedThreadPool(96)
    val found=mutableListOf<ResolverResult>();var done=0
@@ -779,7 +855,7 @@ class MainActivity: AppCompatActivity(){
      val futs=batch.map{e->pool.submit<ResolverResult>{testResolver(e)}}
      for(f in futs){try{val r=f.get(5,TimeUnit.SECONDS);if(r.latency!=null)found.add(r)}catch(e:Exception){};done++}
      val d=done;val fnd=found.size
-     main.post{progress.progress=d;dlg.setMessage("$d از ${all.size} بررسی شد؛ $fnd سرور پاسخ داد")}
+     main.post{dlg.update(d,all.size,"$d از ${all.size} بررسی شد؛ $fnd سرور پاسخ داد")}
     }
    }finally{pool.shutdownNow()}
    val sorted=found.sortedBy{it.latency}
@@ -893,7 +969,7 @@ class MainActivity: AppCompatActivity(){
   c.addView(spacer(8))
   c.addView(btn("بازنشانی DNSهای پیش‌فرض"){resolvers=defaults.toMutableList();saveResolvers();render();startFlow()})
   content.addView(c)
-  val about=card();about.addView(tv("درباره برنامه CipherConf",16f,Color.WHITE,true));about.addView(spacer(6));about.addView(tv("نسخه 1.3.0",13f,Color.parseColor("#7DD3FC"),true));about.addView(spacer(6));about.addView(tv("برنامه CipherConf اول سریع‌ترین DNS را پیدا می‌کند، بعد پست‌های کانال را لود می‌کند؛ حتی وقتی اینترنت محدود یا قطع شده باشد.\n\n• نیازی به ورود به اکانت تلگرام نیست\n• کانال‌های دلخواه را اضافه کن و پست‌هایشان را ببین\n• عکس، ویدیو و فایل پست‌ها را دانلود کن\n• هزاران سرور DNS آماده داخل برنامه هست و می‌توانی فایل txt هم وارد کنی",14f,Color.parseColor("#C7D8F5")).apply{setLineSpacing(dp(3).toFloat(),1.15f)});content.addView(about)
+  val about=card();about.addView(tv("درباره برنامه CipherConf",16f,Color.WHITE,true));about.addView(spacer(6));about.addView(tv("نسخه 1.3.1",13f,Color.parseColor("#7DD3FC"),true));about.addView(spacer(6));about.addView(tv("برنامه CipherConf اول سریع‌ترین DNS را پیدا می‌کند، بعد پست‌های کانال را لود می‌کند؛ حتی وقتی اینترنت محدود یا قطع شده باشد.\n\n• نیازی به ورود به اکانت تلگرام نیست\n• کانال‌های دلخواه را اضافه کن و پست‌هایشان را ببین\n• عکس، ویدیو و فایل پست‌ها را دانلود کن\n• هزاران سرور DNS آماده داخل برنامه هست و می‌توانی فایل txt هم وارد کنی",14f,Color.parseColor("#C7D8F5")).apply{setLineSpacing(dp(3).toFloat(),1.15f)});content.addView(about)
   content.addView(spacer(14))
   val tgRow=row().apply{gravity=Gravity.CENTER;isClickable=true;isFocusable=true;setPadding(dp(8),dp(8),dp(8),dp(8));setOnClickListener{try{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("tg://resolve?domain=CipherConf")))}catch(e:Exception){try{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://t.me/CipherConf")))}catch(e2:Exception){toast("تلگرام باز نشد")}}}}
   tgRow.addView(icon(R.drawable.ic_telegram,24,Color.WHITE))
