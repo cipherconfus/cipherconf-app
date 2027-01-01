@@ -617,7 +617,7 @@ class MainActivity: AppCompatActivity(){
    main.post{dlg.dismiss();toast("${healthyToday.size} کانفیگ سالم پیدا شد");render()}
   }
  }
- private fun readSet():MutableSet<String>=(prefs.getStringSet("readPosts",emptySet())?:emptySet()).toMutableSet()
+ private fun readSet():MutableSet<String> = (prefs.getStringSet("readPosts",emptySet())?:emptySet()).toMutableSet()
  private fun isRead(p:Post)=readSet().contains(favKey(currentChannel,p.id))
  private fun toggleRead(p:Post){val set=readSet();val k=favKey(currentChannel,p.id);if(set.contains(k))set.remove(k) else set.add(k);prefs.edit().putStringSet("readPosts",set).apply();render()}
  private fun autoSavePhotos(list:List<Post>){
@@ -676,12 +676,18 @@ class MainActivity: AppCompatActivity(){
   }
  }
  private fun importConfig(cfg:String){
-  val pkgs=listOf("com.v2ray.ang" to "v2rayNG","com.v2ray.ang.fdroid" to "v2rayNG")
-  for((pkg,name) in pkgs){
-   try{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(cfg)).setPackage(pkg));toast("به $name فرستاده شد");return}catch(e:Exception){}
+  val encoded=Uri.encode(cfg)
+  val deep="v2rayng://install-config?url=$encoded"
+  for(pkg in listOf("com.v2ray.ang","com.v2ray.ang.fdroid")){
+   try{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(deep)).setPackage(pkg));toast("کانفیگ به v2rayNG فرستاده شد");return}catch(e:Exception){}
   }
-  try{startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply{type="text/plain";putExtra(Intent.EXTRA_TEXT,cfg)},"وارد کردن کانفیگ"))}
-  catch(e:Exception){copyText(cfg,"config")}
+  try{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(deep)));toast("کانفیگ به v2rayNG فرستاده شد");return}catch(e:Exception){}
+  copyText(cfg,"config")
+  for(pkg in listOf("com.v2ray.ang","com.v2ray.ang.fdroid")){
+   val launch=packageManager.getLaunchIntentForPackage(pkg)
+   if(launch!=null){try{startActivity(launch);toast("کانفیگ کپی شد؛ در v2rayNG از + گزینه Import from Clipboard را بزن");return}catch(e:Exception){}}
+  }
+  toast("v2rayNG پیدا نشد؛ کانفیگ کپی شد")
  }
  private fun saveToDownloads(name:String,bytes:ByteArray){
   val values=ContentValues().apply{put(MediaStore.Downloads.DISPLAY_NAME,name);put(MediaStore.Downloads.MIME_TYPE,mimeFor(name));if(Build.VERSION.SDK_INT>=29)put(MediaStore.Downloads.RELATIVE_PATH,Environment.DIRECTORY_DOWNLOADS+"/CipherConf")}
