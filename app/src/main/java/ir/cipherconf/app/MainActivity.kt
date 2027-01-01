@@ -12,6 +12,8 @@ import android.view.*
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
 import okhttp3.*
+import androidx.core.content.FileProvider
+import androidx.work.*
 import org.json.*
 import java.io.*
 import java.net.*
@@ -53,6 +55,11 @@ class MainActivity: AppCompatActivity(){
  private var bellBadge:TextView?=null
  private var searchInput:EditText?=null
  private var notifChecked=false
+ private var postFilter="all"
+ private var showFavorites=false
+ private var offline=false
+ private var loadingOlder=false
+ private var updateChecked=false
  private val exec=Executors.newCachedThreadPool()
  private val imgMemCache=object:android.util.LruCache<String,Bitmap>(24*1024*1024){override fun sizeOf(k:String,v:Bitmap)=v.byteCount}
  private val main=Handler(Looper.getMainLooper())
@@ -68,6 +75,8 @@ class MainActivity: AppCompatActivity(){
   currentChannel=prefs.getString("currentChannel","CipherConf")?:"CipherConf"
   loadCache()
   buildUi()
+  scheduleNotifications()
+  checkUpdate()
   startFlow()
  }
  private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
@@ -285,12 +294,13 @@ class MainActivity: AppCompatActivity(){
      if(!r.isSuccessful)throw IOException("HTTP ${r.code}")
      val parsed=parsePosts(r.body?.string()?:"",currentChannel)
      if(parsed.isEmpty())throw IOException("پستی در پاسخ نبود")
-     posts=parsed;saveCache()
+     posts=parsed;offline=false;saveCache()
      if(entry!=null){selected=entry;selectedLatency=results[entry]?.latency;prefs.edit().putString("selected",entry).apply()}
      val via=if(url==feedUrl())"از مسیر امن CipherConf" else "مستقیم از تلگرام"
      markSeen(currentChannel,parsed)
      if(!notifChecked){notifChecked=true;checkNewPosts()}
      main.post{
+      saveDailyBest()
       setStatus("اتصال DNS متصل است",true)
       toast("${parsed.size} پست لود شد");render()
      }
@@ -298,7 +308,8 @@ class MainActivity: AppCompatActivity(){
     }
    }catch(e:Exception){lastErr="${entry?:"سیستم"}: ${e.message}"}
   }
-  main.post{setStatus("اتصال برقرار نشد",false);toast("لود پست‌ها نشد: $lastErr");render()}
+  offline=posts.isNotEmpty()
+  main.post{setStatus(if(offline)"حالت آفلاین" else "اتصال برقرار نشد",false);toast(if(offline)"اینترنت نیست؛ پست‌های ذخیره‌شده نشان داده می‌شوند" else "لود پست‌ها نشد: $lastErr");render()}
  }
  private fun decodeEntities(s:String):String{
   var t=s.replace(Regex("<br\\s*/?>"),"\n").replace(Regex("<[^>]+>"),"")
@@ -347,6 +358,93 @@ class MainActivity: AppCompatActivity(){
  private fun copyText(t:String,label:String){(getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText(label,t));toast("کپی شد")}
  private fun shareText(t:String){startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply{type="text/plain";putExtra(Intent.EXTRA_TEXT,t)},"اشتراک‌گذاری"))}
 
+
+ private fun favKey(ch:String,id:String)=ch.lowercase()+"|"+id
+ private fun favSet():MutableSet<String>=(prefs.getStringSet("favorites",emptySet())?:emptySet()).toMutableSet()
+ private fun toggleFavorite(p:Post){
+  val set=favSet();val k=favKey(currentChannel,p.id)
+  if(set.contains(k)){set.remove(k);toast("از علاقه‌مندی‌ها حذف شد")}else{set.add(k);toast("به علاقه‌مندی‌ها اضافه شد")}
+  val data=try{JSONObject(prefs.getString("favData","{}"))}catch(e:Exception){JSONObject()}
+  if(set.contains(k))data.put(k,JSONObject().put("channel",currentChannel).put("id",p.id).put("text",p.text).put("date",p.date).put("views",p.views).put("photos",JSONArray(p.photos)).put("videos",JSONArray(p.videos)).put("docs",JSONArray(p.docs.map{d->JSONObject().put("name",d.name).put("size",d.size).put("msgId",d.msgId).put("url",d.url)})))
+  else data.remove(k)
+  prefs.edit().putStringSet("favorites",set).putString("favData",data.toString()).apply();render()
+ }
+ private fun favoritePosts():List<Post>{
+  val data=try{JSONObject(prefs.getString("favData","{}"))}catch(e:Exception){JSONObject()}
+  return favSet().mapNotNull{k->val o=data.optJSONObject(k)?:return@mapNotNull null
+   val photos=mutableListOf<String>();o.optJSONArray("photos")?.let{a->for(i in 0 until a.length())photos.add(a.getString(i))}
+   val videos=mutableListOf<String>();o.optJSONArray("videos")?.let{a->for(i in 0 until a.length())videos.add(a.getString(i))}
+   val docs=mutableListOf<DocFile>();o.optJSONArray("docs")?.let{a->for(i in 0 until a.length()){val d=a.getJSONObject(i);docs.add(DocFile(d.optString("name"),d.optString("size"),d.optString("msgId"),d.optString("url")))}}
+   Post(o.optString("id"),o.optString("text"),o.optString("date"),o.optString("views"),photos,videos,docs)}
+ }
+ private fun scheduleNotifications(){
+  if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)
+   requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),77)
+  val req=PeriodicWorkRequestBuilder<NotifyWorker>(1,TimeUnit.HOURS).build()
+  WorkManager.getInstance(this).enqueueUniquePeriodicWork("cipherconf-notify",ExistingPeriodicWorkPolicy.KEEP,req)
+ }
+ private fun checkUpdate(manual:Boolean=false){
+  if(updateChecked&&!manual)return;updateChecked=true
+  exec.execute{try{
+   val txt=fetchText("https://$workerHost/update")
+   val j=JSONObject(txt);val code=j.optInt("versionCode",0);val name=j.optString("versionName");val apk=j.optString("apkUrl")
+   val cur=packageManager.getPackageInfo(packageName,0).longVersionCode.toInt()
+   if(code>cur&&apk.isNotEmpty())main.post{
+    android.app.AlertDialog.Builder(this).setTitle("نسخه جدید CipherConf")
+     .setMessage("نسخه $name آماده است. دانلود و نصب شود؟")
+     .setPositiveButton("دانلود و نصب"){_,_->downloadAndInstall(apk,name)}
+     .setNegativeButton("بعداً",null).show()
+   }else if(manual)main.post{toast("برنامه به‌روز است")}
+  }catch(e:Exception){if(manual)main.post{toast("بررسی به‌روزرسانی نشد")}}}
+ }
+ private fun downloadAndInstall(url:String,ver:String){
+  val progress=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{max=100}
+  val dlg=android.app.AlertDialog.Builder(this).setTitle("دانلود نسخه $ver").setView(progress).setCancelable(false).create();dlg.show()
+  exec.execute{try{
+   val f=File(cacheDir,"CipherConf-$ver.apk")
+   client().newCall(Request.Builder().url(url).build()).execute().use{r->
+    if(!r.isSuccessful)throw IOException("HTTP ${r.code}")
+    val body=r.body?:throw IOException("بدون داده");val total=body.contentLength()
+    f.outputStream().use{o->val buf=ByteArray(32768);var done=0L;val inp=body.byteStream();while(true){val n=inp.read(buf);if(n<0)break;o.write(buf,0,n);done+=n;if(total>0)main.post{progress.progress=(done*100/total).toInt()}}}
+   }
+   main.post{dlg.dismiss()
+    val uri=FileProvider.getUriForFile(this,packageName+".fileprovider",f)
+    try{startActivity(Intent(Intent.ACTION_VIEW).apply{setDataAndType(uri,"application/vnd.android.package-archive");addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)})}
+    catch(e:Exception){toast("نصب‌کننده باز نشد")}
+   }
+  }catch(e:Exception){main.post{dlg.dismiss();toast("دانلود به‌روزرسانی نشد: ${e.message}")}}}
+ }
+ private fun loadOlder(){
+  if(loadingOlder||posts.isEmpty())return;loadingOlder=true
+  val before=posts.mapNotNull{it.id.toLongOrNull()}.minOrNull()?.toString()
+  if(before==null){loadingOlder=false;return}
+  toast("در حال لود پست‌های قدیمی‌تر…")
+  exec.execute{
+   var ok=false
+   for(url in listOf("https://$workerHost/feed?channel=$currentChannel&before=$before","https://t.me/s/$currentChannel?before=$before")){
+    try{client().newCall(Request.Builder().url(url).header("User-Agent","Mozilla/5.0 (Linux; Android 14)").build()).execute().use{r->
+     if(!r.isSuccessful)throw IOException("HTTP ${r.code}")
+     val parsed=parsePosts(r.body?.string()?:"",currentChannel)
+     val fresh=parsed.filter{np->posts.none{it.id==np.id}}
+     if(fresh.isNotEmpty()){posts=(posts+fresh).distinctBy{it.id}.sortedByDescending{it.id.toLongOrNull()?:0};saveCache();ok=true}
+    }}catch(e:Exception){}
+    if(ok)break
+   }
+   loadingOlder=false
+   main.post{toast(if(ok)"پست‌های قدیمی‌تر لود شد" else "پست قدیمی‌تری پیدا نشد");render()}
+  }
+ }
+ private fun saveDailyBest(){
+  val best=results.values.filter{it.latency!=null}.sortedBy{it.latency}.take(10);if(best.isEmpty())return
+  val day=SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())
+  val hist=try{JSONObject(prefs.getString("dnsHistory","{}"))}catch(e:Exception){JSONObject()}
+  hist.put(day,JSONArray(best.map{JSONObject().put("entry",it.entry).put("latency",it.latency)}))
+  val keys=hist.keys().asSequence().sorted().toList();keys.dropLast(30).forEach{hist.remove(it)}
+  prefs.edit().putString("dnsHistory",hist.toString())
+   .putString("widgetDns",(selected?:"—")+(selectedLatency?.let{"  •  ${it}ms"}?:""))
+   .putString("widgetPost",posts.firstOrNull()?.text?.replace("\n"," ")?.take(90)?:"").apply()
+  try{val mgr=android.appwidget.AppWidgetManager.getInstance(this);val ids=mgr.getAppWidgetIds(ComponentName(this,CipherWidget::class.java));if(ids.isNotEmpty())CipherWidget().onUpdate(this,mgr,ids)}catch(e:Exception){}
+ }
  private fun renderPosts(){
   val headRow=row()
   headRow.addView(tv("پست‌های @$currentChannel",17f,Color.WHITE,true).apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f)})
@@ -361,12 +459,21 @@ class MainActivity: AppCompatActivity(){
   val r=row();r.addView(btn("به‌روزرسانی پست‌ها",true){startFlow()}.apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f)})
   r.addView(btn("@$currentChannel"){startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://t.me/$currentChannel")))}.apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(8),0,0,0)}})
   content.addView(r);content.addView(spacer(8))
+  if(offline)content.addView(tv("آفلاین — پست‌های ذخیره‌شده",12f,Color.parseColor("#FACC15"),true).apply{background=bg(Color.parseColor("#3A2E08"),12);setPadding(dp(10),dp(5),dp(10),dp(5))})
+  val chips=row()
+  listOf("all" to "همه","config" to "کانفیگ","photo" to "عکس","file" to "فایل","fav" to "علاقه‌مندی‌ها").forEach{(k,label)->
+   val active=if(k=="fav")showFavorites else (!showFavorites&&postFilter==k)
+   chips.addView(btn(label,active){if(k=="fav"){showFavorites=true}else{showFavorites=false;postFilter=k};render()}.apply{textSize=12f;minHeight=dp(34);layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(2),0,dp(2),0)}})
+  }
+  content.addView(chips);content.addView(spacer(8))
   renderPostList()
  }
  private fun renderPostList(){
   // remove old post cards (keep search+buttons = first 4 views)
-  while(content.childCount>6)content.removeViewAt(content.childCount-1)
-  val list=posts.filter{query.isBlank()||it.text.contains(query,true)}
+  val keep=if(offline)9 else 8
+  while(content.childCount>keep)content.removeViewAt(content.childCount-1)
+  val base=if(showFavorites)favoritePosts() else posts
+  val list=base.filter{(query.isBlank()||it.text.contains(query,true))&&when(postFilter){"config"->configs(it.text).isNotEmpty();"photo"->it.photos.isNotEmpty();"file"->it.docs.isNotEmpty()||it.videos.isNotEmpty();else->true}}
   if(list.isEmpty()){content.addView(tv(if(posts.isEmpty())"هنوز پستی لود نشده؛ اول DNS بررسی می‌شود." else "نتیجه‌ای پیدا نشد.",14f,Color.parseColor("#A9C2E8")));return}
   list.forEach{p->
    val c=card()
@@ -423,11 +530,14 @@ class MainActivity: AppCompatActivity(){
    }
    c.addView(spacer(10))
    val actions=row()
-   if(cfgs.isNotEmpty())actions.addView(btn("کپی کانفیگ",true){copyText(cfgs.joinToString("\n"),"config")}.apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f)})
+   if(cfgs.isNotEmpty())actions.addView(btn(if(cfgs.size>1)"کپی همه کانفیگ‌ها" else "کپی کانفیگ",true){copyText(cfgs.joinToString("\n"),"config")}.apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f)})
+   val isFav=favSet().contains(favKey(currentChannel,p.id))
+   actions.addView(btn(if(isFav)"★ ذخیره‌شده" else "☆ ذخیره",isFav){toggleFavorite(p)}.apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(6),0,0,0)}})
    actions.addView(btn("اشتراک"){shareText(p.text+"\nhttps://t.me/$currentChannel/${p.id}")}.apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(6),0,0,0)}})
    c.addView(actions)
    content.addView(c)
   }
+  if(!showFavorites&&posts.isNotEmpty()){content.addView(btn("پست‌های قدیمی‌تر"){loadOlder()});content.addView(spacer(8))}
   val txt=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=glass(intArrayOf(Color.parseColor("#E60D2148"),Color.parseColor("#E605122B")),20,Color.parseColor("#407DD3FC"));setPadding(dp(16),dp(14),dp(16),dp(14));layoutParams=LinearLayout.LayoutParams(-1,-2).apply{setMargins(0,dp(2),0,dp(12))}}
   val tr=row();tr.addView(icon(R.drawable.ic_file,24,Color.parseColor("#38BDF8")))
   val tb=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(10),0,dp(10),0)}}
@@ -702,6 +812,22 @@ class MainActivity: AppCompatActivity(){
   }
   rc.addView(btn("اعمال همه (۷۶۲۹ سرور)",true){applyReady(listOf(1,2,3,4,5,6))})
   content.addView(rc)
+  val hist=try{JSONObject(prefs.getString("dnsHistory","{}"))}catch(e:Exception){JSONObject()}
+  if(hist.length()>0){
+   val hc=card();hc.addView(tv("تاریخچه سریع‌ترین DNSها",15f,Color.WHITE,true));hc.addView(spacer(4))
+   hist.keys().asSequence().sortedDescending().take(7).forEach{day->
+    val arr=hist.optJSONArray(day);val first=arr?.optJSONObject(0)
+    if(first!=null)hc.addView(tv("$day  •  ${first.optString("entry")}  •  ${first.optLong("latency")}ms",12f,Color.parseColor("#A9C2E8")).apply{textDirection=View.TEXT_DIRECTION_LTR;maxLines=1;ellipsize=TextUtils.TruncateAt.END})
+   }
+   hc.addView(spacer(6))
+   hc.addView(btn("اشتراک‌گذاری لیست DNSهای سریع",true){
+    val fast=results.values.filter{it.latency!=null}.sortedBy{it.latency}.take(50).map{it.entry}
+    val fromHist=hist.keys().asSequence().sortedDescending().flatMap{day->val a=hist.optJSONArray(day);(0 until (a?.length()?:0)).map{a!!.getJSONObject(it).optString("entry")}}.distinct().take(50).toList()
+    val list=if(fast.isNotEmpty())fast else fromHist
+    if(list.isEmpty())toast("هنوز سرور سریعی ثبت نشده") else shareText(list.joinToString("\n"))
+   })
+   content.addView(hc)
+  }
   val r=row()
   r.addView(btn("بررسی همه (${resolvers.size})",true){testAllResolvers()}.apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f)})
   r.addView(btn("ایمپورت txt"){pickTxt()}.apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(8),0,0,0)}})
@@ -761,11 +887,13 @@ class MainActivity: AppCompatActivity(){
   val c=card()
   val auto=CheckBox(this).apply{text="انتخاب خودکار سریع‌ترین DNS";setTextColor(Color.WHITE);textSize=15f;isChecked=prefs.getBoolean("autoFastest",true);setOnCheckedChangeListener{_,v->prefs.edit().putBoolean("autoFastest",v).apply()}}
   c.addView(auto);c.addView(spacer(10))
-  c.addView(btn("پاک کردن کش پست‌ها"){prefs.edit().remove("postsCache").apply();posts=emptyList();toast("کش پاک شد")})
+  c.addView(btn("پاک کردن کش پست‌ها"){prefs.edit().apply{prefs.all.keys.filter{it.startsWith("postsCache")}.forEach{remove(it)}}.apply();posts=emptyList();toast("کش پاک شد")})
+  c.addView(spacer(8))
+  c.addView(btn("بررسی به‌روزرسانی برنامه",true){checkUpdate(true)})
   c.addView(spacer(8))
   c.addView(btn("بازنشانی DNSهای پیش‌فرض"){resolvers=defaults.toMutableList();saveResolvers();render();startFlow()})
   content.addView(c)
-  val about=card();about.addView(tv("درباره برنامه CipherConf",16f,Color.WHITE,true));about.addView(spacer(6));about.addView(tv("نسخه 1.2.4",13f,Color.parseColor("#7DD3FC"),true));about.addView(spacer(6));about.addView(tv("برنامه CipherConf اول سریع‌ترین DNS را پیدا می‌کند، بعد پست‌های کانال را لود می‌کند؛ حتی وقتی اینترنت محدود یا قطع شده باشد.\n\n• نیازی به ورود به اکانت تلگرام نیست\n• کانال‌های دلخواه را اضافه کن و پست‌هایشان را ببین\n• عکس، ویدیو و فایل پست‌ها را دانلود کن\n• هزاران سرور DNS آماده داخل برنامه هست و می‌توانی فایل txt هم وارد کنی",14f,Color.parseColor("#C7D8F5")).apply{setLineSpacing(dp(3).toFloat(),1.15f)});content.addView(about)
+  val about=card();about.addView(tv("درباره برنامه CipherConf",16f,Color.WHITE,true));about.addView(spacer(6));about.addView(tv("نسخه 1.3.0",13f,Color.parseColor("#7DD3FC"),true));about.addView(spacer(6));about.addView(tv("برنامه CipherConf اول سریع‌ترین DNS را پیدا می‌کند، بعد پست‌های کانال را لود می‌کند؛ حتی وقتی اینترنت محدود یا قطع شده باشد.\n\n• نیازی به ورود به اکانت تلگرام نیست\n• کانال‌های دلخواه را اضافه کن و پست‌هایشان را ببین\n• عکس، ویدیو و فایل پست‌ها را دانلود کن\n• هزاران سرور DNS آماده داخل برنامه هست و می‌توانی فایل txt هم وارد کنی",14f,Color.parseColor("#C7D8F5")).apply{setLineSpacing(dp(3).toFloat(),1.15f)});content.addView(about)
   content.addView(spacer(14))
   val tgRow=row().apply{gravity=Gravity.CENTER;isClickable=true;isFocusable=true;setPadding(dp(8),dp(8),dp(8),dp(8));setOnClickListener{try{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("tg://resolve?domain=CipherConf")))}catch(e:Exception){try{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://t.me/CipherConf")))}catch(e2:Exception){toast("تلگرام باز نشد")}}}}
   tgRow.addView(icon(R.drawable.ic_telegram,24,Color.WHITE))
