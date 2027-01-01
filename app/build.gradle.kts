@@ -6,8 +6,8 @@ android {
         applicationId = "ir.cipherconf.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 19
-        versionName = "1.5.2"
+        versionCode = 20
+        versionName = "1.5.3"
     }
     signingConfigs {
         create("persistent") {

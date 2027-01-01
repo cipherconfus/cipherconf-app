@@ -692,29 +692,34 @@ class MainActivity: AppCompatActivity(){
  private fun importConfig(rawCfg:String){
   val cfg=cleanConfig(rawCfg)
   if(cfg.isBlank()){toast("کانفیگی پیدا نشد");return}
+  // Safety net first: config is on the clipboard whatever happens next.
+  copyText(cfg,"config")
   val pkgs=listOf("com.v2ray.ang","com.v2ray.ang.fdroid")
-  // Primary: v2rayNG UrlSchemeActivity handles ACTION_SEND text/plain and
-  // passes EXTRA_TEXT untouched to importBatchConfig. This avoids the
-  // deep-link query/fragment encoding that opened the app without adding.
+  // Primary: explicit component to v2rayNG's UrlSchemeActivity with
+  // ACTION_VIEW install-config. Package-level intents landed on the main
+  // screen without importing; the explicit activity is the importer.
+  val deep="v2rayng://install-config?url="+Uri.encode(cfg)
+  for(pkg in pkgs){
+   try{
+    val view=Intent(Intent.ACTION_VIEW,Uri.parse(deep)).apply{
+     component=ComponentName(pkg,"com.v2ray.ang.ui.UrlSchemeActivity")
+     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    startActivity(view);toast("کانفیگ به v2rayNG فرستاده شد و کپی هم شد");return
+   }catch(e:Exception){}
+  }
+  // Fallback: explicit ACTION_SEND to the same importer activity.
   for(pkg in pkgs){
    try{
     val send=Intent(Intent.ACTION_SEND).apply{
      type="text/plain"
-     setPackage(pkg)
+     component=ComponentName(pkg,"com.v2ray.ang.ui.UrlSchemeActivity")
      putExtra(Intent.EXTRA_TEXT,cfg)
      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
-    startActivity(send);toast("کانفیگ به v2rayNG فرستاده شد");return
+    startActivity(send);toast("کانفیگ به v2rayNG فرستاده شد و کپی هم شد");return
    }catch(e:Exception){}
   }
-  // Fallback: deep link, single Uri.encode of the whole config so its
-  // query (&) and fragment (#name) survive as one url parameter.
-  val deep="v2rayng://install-config?url="+Uri.encode(cfg)
-  for(pkg in pkgs){
-   try{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(deep)).setPackage(pkg));toast("کانفیگ به v2rayNG فرستاده شد");return}catch(e:Exception){}
-  }
-  try{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(deep)));toast("کانفیگ به v2rayNG فرستاده شد");return}catch(e:Exception){}
-  copyText(cfg,"config")
   for(pkg in pkgs){
    val launch=packageManager.getLaunchIntentForPackage(pkg)
    if(launch!=null){try{startActivity(launch);toast("کانفیگ کپی شد؛ در v2rayNG از + گزینه Import from Clipboard را بزن");return}catch(e:Exception){}}
@@ -1346,7 +1351,7 @@ class MainActivity: AppCompatActivity(){
   bkRow.addView(btn("بازیابی پشتیبان"){importBackup()}.apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(8),0,0,0)}})
   tc.addView(bkRow)
   content.addView(tc)
-  val about=card();about.addView(tv("درباره برنامه CipherConf",16f,Color.WHITE,true));about.addView(spacer(6));about.addView(tv("نسخه 1.5.2",13f,Color.parseColor("#7DD3FC"),true));about.addView(spacer(6));about.addView(tv("برنامه CipherConf اول سریع‌ترین DNS را پیدا می‌کند، بعد پست‌های کانال را لود می‌کند؛ حتی وقتی اینترنت محدود یا قطع شده باشد.\n\n• نیازی به ورود به اکانت تلگرام نیست\n• کانال‌های دلخواه را اضافه کن و پست‌هایشان را ببین\n• عکس، ویدیو و فایل پست‌ها را دانلود کن\n• هزاران سرور DNS آماده داخل برنامه هست و می‌توانی فایل txt هم وارد کنی",14f,Color.parseColor("#C7D8F5")).apply{setLineSpacing(dp(3).toFloat(),1.15f)});content.addView(about)
+  val about=card();about.addView(tv("درباره برنامه CipherConf",16f,Color.WHITE,true));about.addView(spacer(6));about.addView(tv("نسخه 1.5.3",13f,Color.parseColor("#7DD3FC"),true));about.addView(spacer(6));about.addView(tv("برنامه CipherConf اول سریع‌ترین DNS را پیدا می‌کند، بعد پست‌های کانال را لود می‌کند؛ حتی وقتی اینترنت محدود یا قطع شده باشد.\n\n• نیازی به ورود به اکانت تلگرام نیست\n• کانال‌های دلخواه را اضافه کن و پست‌هایشان را ببین\n• عکس، ویدیو و فایل پست‌ها را دانلود کن\n• هزاران سرور DNS آماده داخل برنامه هست و می‌توانی فایل txt هم وارد کنی",14f,Color.parseColor("#C7D8F5")).apply{setLineSpacing(dp(3).toFloat(),1.15f)});content.addView(about)
   content.addView(spacer(14))
   val tgRow=row().apply{gravity=Gravity.CENTER;isClickable=true;isFocusable=true;setPadding(dp(8),dp(8),dp(8),dp(8));setOnClickListener{try{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("tg://resolve?domain=CipherConf")))}catch(e:Exception){try{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://t.me/CipherConf")))}catch(e2:Exception){toast("تلگرام باز نشد")}}}}
   tgRow.addView(icon(R.drawable.ic_telegram,24,Color.WHITE))
